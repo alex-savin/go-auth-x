@@ -10,8 +10,14 @@ import (
 
 // Step-up (re-authentication) for sensitive actions. A consumer wraps a sensitive route with
 // RequireStepUpHTTP(maxAge); if the user hasn't re-proven a factor within maxAge, the route returns
-// 403 {"error":"reauth_required"} and the SPA prompts for POST /auth/reauth (password OR a 2FA code),
-// which sets a short-lived signed step-up cookie bound to the session user.
+// 403 {"error":"reauth_required"} and the SPA prompts for POST /auth/reauth (password OR a 2FA code)
+// or POST /auth/reauth/webauthn/begin + /finish (a passkey, stepup_webauthn.go), which set a
+// short-lived signed step-up cookie bound to the session user.
+//
+// Which factors count: RequireStepUpHTTP and StepUpFresh, which guard the consumer's own routes,
+// accept any of them. The library's own account changes (a new sign-in method, a new email address,
+// deleting the account) accept a password or a code, as they did before passkey step-up existed;
+// a TOTP user's new sign-in method still takes a code (factorChangeAllowed).
 
 const (
 	stepUpCookie    = "sweep_stepup"
@@ -19,10 +25,12 @@ const (
 )
 
 // The factor a step-up was made with. A password re-proves what a stolen password already proves; a
-// TOTP or recovery code proves the second factor.
+// TOTP or recovery code proves the second factor; a passkey proves a registered authenticator with
+// its user verification (a fingerprint, a face, a PIN).
 const (
 	stepUpPassword = "pwd"
 	stepUpCode     = "otp"
+	stepUpPasskey  = "pk"
 )
 
 type stepUpClaims struct {
@@ -44,29 +52,43 @@ func (a *Authenticator) setStepUpCookie(c *reqCtx, sub, factor string) {
 }
 
 // StepUpFresh reports whether the request carries a valid step-up proof for the CURRENT session user,
-// issued within maxAge. (Bound to the session subject so a step-up from one account can't elevate
-// another.)
+// issued within maxAge, made with any factor: a password, a code or a passkey. (Bound to the session
+// subject so a step-up from one account can't elevate another.)
 func (a *Authenticator) StepUpFresh(r *http.Request, maxAge time.Duration) bool {
-	return a.stepUpFresh(r, maxAge, "")
+	_, ok := a.stepUpFactor(r, maxAge)
+	return ok
 }
 
 // stepUpFresh is StepUpFresh, and with a factor, only for a step-up made with that factor.
 func (a *Authenticator) stepUpFresh(r *http.Request, maxAge time.Duration, factor string) bool {
+	f, ok := a.stepUpFactor(r, maxAge)
+	return ok && (factor == "" || f == factor)
+}
+
+// accountStepUpFresh is the step-up the library's own account changes accept: one made with a
+// password or a code. A passkey step-up is left out, so adding passkey step-up changed what
+// RequireStepUpHTTP accepts and nothing else. (A step-up cookie from before step-ups named their
+// factor carries none; it was a password or a code, and still counts.)
+func (a *Authenticator) accountStepUpFresh(r *http.Request, maxAge time.Duration) bool {
+	f, ok := a.stepUpFactor(r, maxAge)
+	return ok && f != stepUpPasskey
+}
+
+// stepUpFactor reads the request's step-up: the factor it was made with, and whether it is valid for
+// the current session user and no older than maxAge.
+func (a *Authenticator) stepUpFactor(r *http.Request, maxAge time.Duration) (string, bool) {
 	sc, err := parseSessionMulti(a.verifySecrets(), a.cookieValue(r, sessionCookie))
 	if err != nil || a.sessionRevoked(sc) {
-		return false
+		return "", false
 	}
 	var claims stepUpClaims
 	if parseJWTMulti(a.verifySecrets(), a.cookieValue(r, stepUpCookie), &claims, audStepUp) != nil {
-		return false
+		return "", false
 	}
 	if claims.Subject != sc.Subject || claims.IssuedAt == nil {
-		return false
+		return "", false
 	}
-	if factor != "" && claims.Factor != factor {
-		return false
-	}
-	return time.Since(claims.IssuedAt.Time) <= maxAge
+	return claims.Factor, time.Since(claims.IssuedAt.Time) <= maxAge
 }
 
 // RequireStepUpHTTP wraps a handler so it requires a re-authentication within maxAge. On a

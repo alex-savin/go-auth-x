@@ -410,9 +410,11 @@ HMAC-SHA1 / 6 digits / 30s, ±1-step skew), verified against the published RFC v
   registered passkey (`POST /auth/2fa/webauthn/begin` + `/finish`).
 - **Step-up / re-auth** — wrap sensitive routes with `authn.RequireStepUpHTTP(maxAge)`; a stale/absent
   step-up returns `403 {"error":"reauth_required"}`, and `POST /auth/reauth` (password **or** a 2FA
-  code) sets a short-lived step-up cookie so the action can proceed. A user with TOTP adds a sign-in
-  method (a passkey, a first password) only after stepping up **with a code**: the password alone
-  re-proves nothing a stolen password hasn't.
+  code) or `POST /auth/reauth/webauthn/begin` + `/finish` (a passkey, user verification required)
+  sets a short-lived step-up cookie so the action can proceed. `GET /auth/config` lists the methods
+  on offer (`reauth`). The library's own account changes accept a password or code step-up only: a
+  user with TOTP adds a sign-in method (a passkey, a first password) only after stepping up **with a
+  code**, since the password alone re-proves nothing a stolen password hasn't.
 
 ---
 
@@ -439,6 +441,7 @@ Mounted under `/auth` by `Handler()`:
 | POST · GET | `/auth/2fa/verify` · `/auth/2fa/pending` | finish a 2FA-challenged login / poll state | 2fa-pending cookie |
 | POST | `/auth/2fa/webauthn/begin` · `/auth/2fa/webauthn/finish` | passkey as the second factor | 2fa-pending cookie |
 | POST | `/auth/reauth` | step-up re-auth (password or a 2FA code) | session + CSRF |
+| POST | `/auth/reauth/webauthn/begin` · `/auth/reauth/webauthn/finish` | step-up re-auth with a passkey | session + CSRF |
 | GET | `/auth/api/account` | account + passkeys + linked providers | session |
 | POST | `/auth/api/account/password` | set/change password | session + CSRF |
 | POST | `/auth/api/account/email` | start a verified email change | session + step-up + CSRF |

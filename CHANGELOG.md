@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Step-up with a passkey.** `POST /auth/reauth/webauthn/begin` and `/finish` re-verify the
+  signed-in user with one of their registered passkeys (user verification required), as
+  `POST /auth/reauth` does with a password or a code, and set the same step-up cookie, recorded as
+  made with a passkey. The ceremony is the passkey second-factor one with the user taken from the
+  session: its challenge is single-use, a credential that is not the user's or reports a lower
+  signature counter is refused, it shares `/auth/reauth`'s attempt budget, and each attempt is
+  audited (`passkey` / `reauth`). A user whose only sign-in method is passkeys can now pass
+  `RequireStepUpHTTP`.
+- `GET /auth/config` lists the step-up methods on offer: `reauth: {password, code, passkey}`.
+
+### Unchanged on purpose
+
+- **The library's own account changes do not accept a passkey step-up.** Adding a sign-in method,
+  changing the email address and deleting the account take a password or a code step-up as before
+  (and a TOTP user's new sign-in method still takes a code), so this release changes only what
+  `RequireStepUpHTTP` and `StepUpFresh` accept, which guard the consumer's own routes. A user with
+  passkeys only still adds a first password or TOTP without a step-up, as before.
+
 ## [0.15.0] — 2026-11-10
 
 Go 1.27 and up-to-date dependencies. **Go 1.27 is now the minimum**: projects on Go 1.26 upgrade Go

@@ -33,6 +33,13 @@ func (a *Authenticator) AuthConfig(c *reqCtx) {
 			"microsoft": a.socialConfigured("microsoft"),
 			"discord":   a.socialConfigured("discord"),
 		},
+		// How POST /auth/reauth* can step up a signed-in user (password and code, or a passkey); the
+		// user's own factors decide which of these they can use.
+		"reauth": H{
+			"password": a.LocalEnabled(),
+			"code":     a.TwoFactorEnabled(),
+			"passkey":  a.LocalEnabled() && a.wauthn != nil,
+		},
 		// Every enabled social provider by slug (built-ins + generic OIDC), for rendering buttons.
 		"socialProviders": a.enabledSocialProviders(),
 		// The cookie whose value the SPA echoes in X-CSRF-Token (its name depends on Config.HostCookies).

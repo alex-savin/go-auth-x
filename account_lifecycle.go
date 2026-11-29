@@ -45,7 +45,7 @@ func (a *Authenticator) AccountDelete(c *reqCtx) {
 	// Require a fresh step-up ONLY when the user has a factor that /auth/reauth can verify. A purely
 	// passwordless (social/OIDC-only) user has no password or TOTP, so demanding step-up would lock them
 	// out of this action forever; for them the gated session + CSRF is the strongest available proof.
-	if a.hasReauthFactor(au.ID) && !a.StepUpFresh(c.Request, accountStepUpMaxAge) {
+	if a.hasReauthFactor(au.ID) && !a.accountStepUpFresh(c.Request, accountStepUpMaxAge) {
 		c.JSON(http.StatusForbidden, H{"error": "reauth_required"})
 		return
 	}
@@ -101,7 +101,7 @@ func (a *Authenticator) AccountChangeEmailRequest(c *reqCtx) {
 	// Require a fresh step-up ONLY when the user has a factor that /auth/reauth can verify. A purely
 	// passwordless (social/OIDC-only) user has no password or TOTP, so demanding step-up would lock them
 	// out of this action forever; for them the gated session + CSRF is the strongest available proof.
-	if a.hasReauthFactor(au.ID) && !a.StepUpFresh(c.Request, accountStepUpMaxAge) {
+	if a.hasReauthFactor(au.ID) && !a.accountStepUpFresh(c.Request, accountStepUpMaxAge) {
 		c.JSON(http.StatusForbidden, H{"error": "reauth_required"})
 		return
 	}
