@@ -51,7 +51,7 @@ func (a *Authenticator) factorChangeAllowed(c *reqCtx, au *AuthUser) bool {
 	if has, err := a.userHasTOTP(au.ID); has || err != nil {
 		return a.stepUpFresh(c.Request, accountStepUpMaxAge, stepUpCode)
 	}
-	return !a.hasReauthFactor(au.ID) || a.StepUpFresh(c.Request, accountStepUpMaxAge)
+	return !a.hasReauthFactor(au.ID) || a.accountStepUpFresh(c.Request, accountStepUpMaxAge)
 }
 
 // TOTPBegin (POST /auth/2fa/totp/begin, session-gated) starts enrollment: generate a fresh secret

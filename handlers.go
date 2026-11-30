@@ -66,6 +66,8 @@ func (a *Authenticator) routes(mux *http.ServeMux) {
 		mux.HandleFunc("DELETE /auth/api/identities/{provider}", a.wrap(a.OAuthUnlink))        // unlink social/OIDC
 		mux.HandleFunc("POST /auth/api/identities/{provider}/connect", a.wrap(a.OAuthConnect)) // then /auth/social/{provider}/login
 		mux.HandleFunc("POST /auth/reauth", a.wrap(a.ReAuth))                                  // step-up re-auth for sensitive actions
+		mux.HandleFunc("POST /auth/reauth/webauthn/begin", a.wrap(a.ReAuthWebauthnBegin))      // step-up with a passkey
+		mux.HandleFunc("POST /auth/reauth/webauthn/finish", a.wrap(a.ReAuthWebauthnFinish))
 	}
 	if a.TwoFactorEnabled() {
 		mux.HandleFunc("POST /auth/2fa/totp/begin", a.wrap(a.TOTPBegin))     // session-gated: start enrollment
