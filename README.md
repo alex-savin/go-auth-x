@@ -898,7 +898,10 @@ go-auth-x/
 
 See **[ROADMAP.md](./ROADMAP.md)** for the full list and **[CHANGELOG.md](./CHANGELOG.md)** for details.
 
-- **v0.15.0** (latest): **Go 1.27 + dependencies** — Go 1.27 is the minimum; every dependency is on
+- **v0.16.0** (latest): **step-up with a passkey** — `POST /auth/reauth/webauthn/begin` + `/finish`
+  re-verify a signed-in user with a passkey; `RequireStepUpHTTP` accepts it. Purely additive: the
+  library's own account changes keep taking a password or a code.
+- **v0.15.0**: **Go 1.27 + dependencies** — Go 1.27 is the minimum; every dependency is on
   its latest version; the code uses Go 1.27's idioms. No behavior changes.
 - **v0.14.0**: **security release** — fixes from a second review: OAuth codes handed to
   whoever knew a request's id; a `scim` key or an unproven signup becoming the owner; gormstore group

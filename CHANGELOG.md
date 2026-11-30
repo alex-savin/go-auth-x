@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-11-29
+
+Step-up with a passkey: a signed-in user can re-verify with one of their passkeys, so a user whose
+only sign-in method is passkeys can now pass `RequireStepUpHTTP`. Purely additive: the library's own
+account changes keep their rules, and nothing changes for a consumer until its UI calls the new
+endpoints.
+
 ### Added
 
 - **Step-up with a passkey.** `POST /auth/reauth/webauthn/begin` and `/finish` re-verify the
@@ -1053,7 +1060,8 @@ First tagged release. A self-contained, embeddable authentication library for Go
 - **Trusted-proxy client-IP** — `X-Forwarded-For` honored only when the direct peer is a
   trusted proxy (`TRUSTED_PROXIES`, or private-range default), so the client IP can't be spoofed.
 
-[Unreleased]: https://github.com/alex-savin/go-auth-x/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/alex-savin/go-auth-x/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.16.0
 [0.15.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.15.0
 [0.14.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.14.0
 [0.13.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.13.0

@@ -5,6 +5,14 @@ Direction and planned work for the library. Authoritative usage/feature docs liv
 
 ## Shipped
 
+### v0.16.0 — step-up with a passkey · additive
+
+- **Passkey step-up** — `POST /auth/reauth/webauthn/begin` + `/finish`: the passkey second-factor
+  ceremony with the user taken from the session; user verification required, single-use challenge,
+  cloned keys refused, `/auth/reauth`'s attempt budget. `RequireStepUpHTTP` and `StepUpFresh` accept
+  it; the library's own account changes still take a password or a code.
+- `GET /auth/config` lists the step-up methods on offer (`reauth`).
+
 ### v0.15.0 — Go 1.27 + dependencies · requires Go 1.27
 
 - **Go 1.27 is the minimum** (was 1.26); CI tests on 1.27.x and stable.
