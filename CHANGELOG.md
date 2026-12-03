@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`Config.PasskeyAccountStepUp` (`PASSKEY_ACCOUNT_STEPUP=true`): passkey-only users step up for
+  account changes.** A user whose only sign-in method is passkeys (no password, no TOTP) has had
+  nothing to step up with, so the library's own account changes took only their session: whoever
+  held a stolen session could add a password or a passkey of their own, change the email address or
+  delete the account. With the flag on, those changes answer `403 {"error":"reauth_required"}` until
+  the user steps up with one of their passkeys (`POST /auth/reauth/webauthn/begin` + `/finish`).
+  Users with a password or TOTP keep their rules (a password or a code; a TOTP user's new sign-in
+  method takes a code), and a user with no factor at all (social/OIDC only) still has only the
+  session. Off by default, because a SPA that does not answer `reauth_required` with a passkey
+  step-up would leave these users unable to make those changes.
+- `GET /auth/config` reports the flag as `reauth.passkeyForAccount`.
+
+### Changed
+
+- Dependencies: `golang.org/x/crypto` v0.59.0, `zitadel/oidc` v3.53.0; CI uses `actions/setup-go`
+  v7.1.0.
+
 ## [0.16.0] — 2026-11-29
 
 Step-up with a passkey: a signed-in user can re-verify with one of their passkeys, so a user whose

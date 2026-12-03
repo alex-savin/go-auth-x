@@ -17,7 +17,9 @@ import (
 // Which factors count: RequireStepUpHTTP and StepUpFresh, which guard the consumer's own routes,
 // accept any of them. The library's own account changes (a new sign-in method, a new email address,
 // deleting the account) accept a password or a code, as they did before passkey step-up existed;
-// a TOTP user's new sign-in method still takes a code (factorChangeAllowed).
+// a TOTP user's new sign-in method still takes a code (factorChangeAllowed). A user whose only sign-in
+// method is passkeys steps up with one for them under Config.PasskeyAccountStepUp
+// (accountChangeAllowed).
 
 const (
 	stepUpCookie    = "sweep_stepup"
@@ -65,9 +67,9 @@ func (a *Authenticator) stepUpFresh(r *http.Request, maxAge time.Duration, facto
 	return ok && (factor == "" || f == factor)
 }
 
-// accountStepUpFresh is the step-up the library's own account changes accept: one made with a
-// password or a code. A passkey step-up is left out, so adding passkey step-up changed what
-// RequireStepUpHTTP accepts and nothing else. (A step-up cookie from before step-ups named their
+// accountStepUpFresh is the step-up the library's own account changes accept from a user with a
+// password or TOTP: one made with a password or a code. A passkey step-up is left out for them, so
+// adding passkey step-up changed what RequireStepUpHTTP accepts and nothing else. (A step-up cookie from before step-ups named their
 // factor carries none; it was a password or a code, and still counts.)
 func (a *Authenticator) accountStepUpFresh(r *http.Request, maxAge time.Duration) bool {
 	f, ok := a.stepUpFactor(r, maxAge)

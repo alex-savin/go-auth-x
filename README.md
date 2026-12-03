@@ -289,6 +289,7 @@ provider activates when its client id + secret are present.
 | `COOKIE_SECURE` | `CookieSecure` | Force the `Secure` flag (also auto-on when `APP_URL` is `https`, under TLS, or with `X-Forwarded-Proto: https`). |
 | `COOKIE_HOST_PREFIX` | `HostCookies` | Send every cookie under a `__Host-` name (`__Host-sweep_session`, `__Host-sweep_csrf`, …), always `Secure`, so a sibling subdomain can't plant one. Needs an https `APP_URL`. Off by default: turning it on signs everyone out once, and the SPA reads the CSRF cookie under its new name (`csrfCookie` in `GET /auth/config`). |
 | `LOGOUT_POST_ONLY` | `DisableGetLogout` | Turn off `GET /auth/logout`, leaving `POST /auth/logout` (with the CSRF token): a GET lets any page sign a user out. |
+| `PASSKEY_ACCOUNT_STEPUP` | `PasskeyAccountStepUp` | Make a user whose only sign-in method is passkeys step up with one before adding a sign-in method, changing the email address or deleting the account (`GET /auth/config` → `reauth.passkeyForAccount`). Off by default: the SPA must answer `403 reauth_required` with a passkey step-up. |
 | `OIDC_ISSUER` | `Issuer` | Enables the OIDC client (with `OIDC_CLIENT_ID`). |
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | `ClientID` / `ClientSecret` | Confidential OIDC client. |
 | `OIDC_REDIRECT_URL` | `RedirectURL` | e.g. `https://app.example.com/auth/callback`. |
@@ -414,7 +415,9 @@ HMAC-SHA1 / 6 digits / 30s, ±1-step skew), verified against the published RFC v
   sets a short-lived step-up cookie so the action can proceed. `GET /auth/config` lists the methods
   on offer (`reauth`). The library's own account changes accept a password or code step-up only: a
   user with TOTP adds a sign-in method (a passkey, a first password) only after stepping up **with a
-  code**, since the password alone re-proves nothing a stolen password hasn't.
+  code**, since the password alone re-proves nothing a stolen password hasn't. A user whose only
+  sign-in method is passkeys makes those changes on their session alone, unless
+  `PASSKEY_ACCOUNT_STEPUP` is on: then they step up with a passkey first.
 
 ---
 

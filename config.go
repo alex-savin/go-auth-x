@@ -42,6 +42,13 @@ type Config struct {
 	// DisableGetLogout (LOGOUT_POST_ONLY=true) turns off GET /auth/logout, leaving POST /auth/logout
 	// (with the CSRF token). A GET that signs out lets any page a user visits sign them out.
 	DisableGetLogout bool
+	// PasskeyAccountStepUp (PASSKEY_ACCOUNT_STEPUP=true) makes a user whose only sign-in method is
+	// passkeys (no password, no TOTP) step up with a passkey before the library's own account changes:
+	// adding a sign-in method (a password, TOTP, another passkey), changing the email address, and
+	// deleting the account. Without it those take only the session for such a user, as they did before
+	// passkey step-up existed. Off by default: the SPA must answer 403 reauth_required on those calls
+	// with POST /auth/reauth/webauthn/begin + /finish. Users with a password or TOTP are unaffected.
+	PasskeyAccountStepUp bool
 	// TrustedOrigins is an optional allow-list of exact origins (scheme://host[:port]) accepted on
 	// state-changing requests as defense-in-depth ON TOP OF the double-submit CSRF token. AppURL's
 	// origin is always allowed. Empty (and an absent Origin/Referer) fails open — the token remains
@@ -141,6 +148,7 @@ func ConfigFromEnv() Config {
 		CookieSecure:           os.Getenv("COOKIE_SECURE") == "true",
 		HostCookies:            os.Getenv("COOKIE_HOST_PREFIX") == "true",
 		DisableGetLogout:       os.Getenv("LOGOUT_POST_ONLY") == "true",
+		PasskeyAccountStepUp:   os.Getenv("PASSKEY_ACCOUNT_STEPUP") == "true",
 		TrustedOrigins:         splitCSV(os.Getenv("TRUSTED_ORIGINS")),
 		AppURL:                 strings.TrimRight(os.Getenv("APP_URL"), "/"),
 		OwnerEmail:             strings.ToLower(strings.TrimSpace(os.Getenv("OWNER_EMAIL"))),

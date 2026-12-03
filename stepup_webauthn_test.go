@@ -137,7 +137,7 @@ func TestReauthWithPasskey(t *testing.T) {
 	}
 	// The sign-in methods say passkey step-up is on offer.
 	cfg := decode(t, c.do("GET", "/auth/config", nil))
-	if re, _ := cfg["reauth"].(map[string]any); re["passkey"] != true || re["password"] != true {
+	if re, _ := cfg["reauth"].(map[string]any); re["passkey"] != true || re["password"] != true || re["passkeyForAccount"] != false {
 		t.Fatalf("/auth/config reauth = %v", cfg["reauth"])
 	}
 }
@@ -280,5 +280,100 @@ func TestPasskeyStepUpIsBoundToTheSession(t *testing.T) {
 	you.cookies["sweep_stepup"] = me.cookies["sweep_stepup"]
 	if fresh(a, you) {
 		t.Fatal("my passkey step-up elevated your session")
+	}
+}
+
+// signInWithPasskey signs c in as the passkey k's user (handle: their WebAuthn user handle).
+func signInWithPasskey(t *testing.T, c *client, k *softKey, handle []byte) {
+	t.Helper()
+	w := c.do("POST", "/auth/webauthn/login/begin", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("login/begin = %d %s", w.Code, w.Body.String())
+	}
+	if w := c.do("POST", "/auth/webauthn/login/finish", k.answer(t, decode(t, w), testOrigin, handle)); w.Code != http.StatusOK {
+		t.Fatalf("login/finish = %d %s", w.Code, w.Body.String())
+	}
+}
+
+// Under Config.PasskeyAccountStepUp a user whose only sign-in method is passkeys steps up with one
+// before the library's account changes: a stolen session can no longer add a password or a passkey of
+// its own, move the email address, or delete the account. Once they have a password, it is again the
+// password (or a code) that counts.
+func TestPasskeyAccountStepUp(t *testing.T) {
+	a, s, _ := newTestAuthWith(t, func(c *authx.Config) { c.PasskeyAccountStepUp = true })
+	u := seedUser(t, s, "only@example.com", "", true)
+	k := newSoftKey(t)
+	k.register(t, s, u.ID, 0)
+	handle, err := s.EnsureWebauthnHandle(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, a)
+	k.count = 1
+	signInWithPasskey(t, c, k, handle)
+
+	cfg := decode(t, c.do("GET", "/auth/config", nil))
+	if re, _ := cfg["reauth"].(map[string]any); re["passkeyForAccount"] != true {
+		t.Fatalf("/auth/config reauth = %v", cfg["reauth"])
+	}
+
+	changes := []struct {
+		name, method, path string
+		body               any
+	}{
+		{"first password", "POST", "/auth/api/account/password", map[string]any{"new": "now a long passphrase"}},
+		{"TOTP enrolment", "POST", "/auth/2fa/totp/begin", nil},
+		{"another passkey", "POST", "/auth/webauthn/register/begin", nil},
+		{"email change", "POST", "/auth/api/account/email", map[string]any{"newEmail": "moved@example.com"}},
+		{"account deletion", "DELETE", "/auth/api/account", nil},
+	}
+	for _, ch := range changes {
+		if w := c.do(ch.method, ch.path, ch.body); w.Code != http.StatusForbidden || !bytes.Contains(w.Body.Bytes(), []byte("reauth_required")) {
+			t.Fatalf("%s without a step-up = %d %s, want 403 reauth_required", ch.name, w.Code, w.Body.String())
+		}
+	}
+
+	k.count = 2
+	if w := stepUpWithPasskey(t, c, k, testOrigin); w.Code != http.StatusOK {
+		t.Fatalf("passkey step-up = %d %s", w.Code, w.Body.String())
+	}
+	for _, ch := range changes[1:4] {
+		if w := c.do(ch.method, ch.path, ch.body); w.Code != http.StatusOK {
+			t.Fatalf("%s after a passkey step-up = %d %s", ch.name, w.Code, w.Body.String())
+		}
+	}
+	if w := c.do("POST", "/auth/api/account/password", map[string]any{"new": "now a long passphrase"}); w.Code != http.StatusOK {
+		t.Fatalf("first password after a passkey step-up = %d %s", w.Code, w.Body.String())
+	}
+	// Now they have a password: a passkey step-up is no longer enough to delete the account.
+	if w := c.do("DELETE", "/auth/api/account", nil); w.Code != http.StatusForbidden {
+		t.Fatalf("deletion with a passkey step-up, password set = %d %s", w.Code, w.Body.String())
+	}
+	c.reauth("now a long passphrase")
+	if w := c.do("DELETE", "/auth/api/account", nil); w.Code != http.StatusOK {
+		t.Fatalf("deletion after a password step-up = %d %s", w.Code, w.Body.String())
+	}
+}
+
+// The flag changes nothing for a user with a password: a passkey step-up still does not count for
+// the library's account changes.
+func TestPasskeyAccountStepUpLeavesPasswordUsersAlone(t *testing.T) {
+	a, s, _ := newTestAuthWith(t, func(c *authx.Config) { c.PasskeyAccountStepUp = true })
+	u := seedUser(t, s, "both@example.com", "a long passphrase", true)
+	k := newSoftKey(t)
+	k.register(t, s, u.ID, 0)
+	c := newClient(t, a)
+	c.login("both@example.com", "a long passphrase")
+	k.count = 1
+	if w := stepUpWithPasskey(t, c, k, testOrigin); w.Code != http.StatusOK {
+		t.Fatalf("passkey step-up = %d %s", w.Code, w.Body.String())
+	}
+	for _, path := range []string{"/auth/2fa/totp/begin", "/auth/webauthn/register/begin"} {
+		if w := c.do("POST", path, nil); w.Code != http.StatusForbidden {
+			t.Fatalf("%s after a passkey step-up = %d %s; want 403", path, w.Code, w.Body.String())
+		}
+	}
+	if w := c.do("DELETE", "/auth/api/account", nil); w.Code != http.StatusForbidden {
+		t.Fatalf("deletion after a passkey step-up = %d %s; want 403", w.Code, w.Body.String())
 	}
 }
