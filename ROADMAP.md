@@ -5,6 +5,13 @@ Direction and planned work for the library. Authoritative usage/feature docs liv
 
 ## Shipped
 
+### v0.17.0 — passkey step-up for passkey-only accounts · opt-in
+
+- **`PASSKEY_ACCOUNT_STEPUP`** (`Config.PasskeyAccountStepUp`) — a user whose only sign-in method is
+  passkeys steps up with one before adding a sign-in method, changing the email address or deleting
+  the account; off by default. `GET /auth/config` reports it (`reauth.passkeyForAccount`).
+- Dependencies: `golang.org/x/crypto` v0.59.0, `zitadel/oidc` v3.53.0.
+
 ### v0.16.0 — step-up with a passkey · additive
 
 - **Passkey step-up** — `POST /auth/reauth/webauthn/begin` + `/finish`: the passkey second-factor
@@ -241,4 +248,4 @@ demands it** — it's the IdP-shaped edge the README's positioning deliberately 
 
 ---
 
-_Updated 2026-11-10._
+_Updated 2026-12-03._

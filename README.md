@@ -901,7 +901,10 @@ go-auth-x/
 
 See **[ROADMAP.md](./ROADMAP.md)** for the full list and **[CHANGELOG.md](./CHANGELOG.md)** for details.
 
-- **v0.16.0** (latest): **step-up with a passkey** — `POST /auth/reauth/webauthn/begin` + `/finish`
+- **v0.17.0** (latest): **passkey step-up for passkey-only accounts** — with `PASSKEY_ACCOUNT_STEPUP`,
+  a user whose only sign-in method is passkeys steps up with one before adding a sign-in method,
+  changing the email address or deleting the account. Opt-in; dependencies updated.
+- **v0.16.0**: **step-up with a passkey** — `POST /auth/reauth/webauthn/begin` + `/finish`
   re-verify a signed-in user with a passkey; `RequireStepUpHTTP` accepts it. Purely additive: the
   library's own account changes keep taking a password or a code.
 - **v0.15.0**: **Go 1.27 + dependencies** — Go 1.27 is the minimum; every dependency is on
