@@ -32,6 +32,34 @@ func (a *Authenticator) hasReauthFactor(userID string) bool {
 	return false
 }
 
+// passkeyAccountStepUp reports whether, under Config.PasskeyAccountStepUp, the user's account changes
+// take a passkey step-up: passkeys are on and the user has at least one (the caller has already found
+// no password or TOTP). A store error counts as having one.
+func (a *Authenticator) passkeyAccountStepUp(userID string) bool {
+	if !a.cfg.PasskeyAccountStepUp || a.wauthn == nil {
+		return false
+	}
+	pks, err := a.creds.Passkeys(userID)
+	return err != nil || len(pks) > 0
+}
+
+// accountChangeAllowed reports whether the request may make one of the library's own account changes
+// (a new sign-in method, a new email address, deleting the account) for the user:
+//   - a user with a password or TOTP needs a fresh step-up made with one of them (accountStepUpFresh);
+//   - a user with only passkeys needs a fresh passkey step-up under Config.PasskeyAccountStepUp;
+//   - anyone else has nothing to step up with, and only the session.
+//
+// factorChangeAllowed adds a stricter rule for TOTP users before calling it.
+func (a *Authenticator) accountChangeAllowed(r *http.Request, userID string) bool {
+	if a.hasReauthFactor(userID) {
+		return a.accountStepUpFresh(r, accountStepUpMaxAge)
+	}
+	if a.passkeyAccountStepUp(userID) {
+		return a.StepUpFresh(r, accountStepUpMaxAge)
+	}
+	return true
+}
+
 // AccountDelete (DELETE /auth/api/account) hard-deletes the signed-in user's account after a fresh
 // step-up. Irreversible: it cascades credentials/passkeys/tokens/OAuth/2FA, anonymizes the audit
 // trail, revokes all sessions, and clears the caller's cookies. Data your app keyed on the user's Sub
@@ -42,10 +70,10 @@ func (a *Authenticator) AccountDelete(c *reqCtx) {
 		c.JSON(http.StatusUnauthorized, H{"error": "unauthenticated"})
 		return
 	}
-	// Require a fresh step-up ONLY when the user has a factor that /auth/reauth can verify. A purely
-	// passwordless (social/OIDC-only) user has no password or TOTP, so demanding step-up would lock them
-	// out of this action forever; for them the gated session + CSRF is the strongest available proof.
-	if a.hasReauthFactor(au.ID) && !a.accountStepUpFresh(c.Request, accountStepUpMaxAge) {
+	// Require a fresh step-up ONLY when the user has a factor to step up with (accountChangeAllowed). A
+	// social/OIDC-only user has none, so demanding one would lock them out of this action forever; for
+	// them the gated session + CSRF is the strongest available proof.
+	if !a.accountChangeAllowed(c.Request, au.ID) {
 		c.JSON(http.StatusForbidden, H{"error": "reauth_required"})
 		return
 	}
@@ -98,10 +126,10 @@ func (a *Authenticator) AccountChangeEmailRequest(c *reqCtx) {
 		c.JSON(http.StatusUnauthorized, H{"error": "unauthenticated"})
 		return
 	}
-	// Require a fresh step-up ONLY when the user has a factor that /auth/reauth can verify. A purely
-	// passwordless (social/OIDC-only) user has no password or TOTP, so demanding step-up would lock them
-	// out of this action forever; for them the gated session + CSRF is the strongest available proof.
-	if a.hasReauthFactor(au.ID) && !a.accountStepUpFresh(c.Request, accountStepUpMaxAge) {
+	// Require a fresh step-up ONLY when the user has a factor to step up with (accountChangeAllowed). A
+	// social/OIDC-only user has none, so demanding one would lock them out of this action forever; for
+	// them the gated session + CSRF is the strongest available proof.
+	if !a.accountChangeAllowed(c.Request, au.ID) {
 		c.JSON(http.StatusForbidden, H{"error": "reauth_required"})
 		return
 	}

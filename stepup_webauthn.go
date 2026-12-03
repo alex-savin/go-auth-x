@@ -15,8 +15,9 @@ import (
 // refused.
 //
 // A passkey step-up passes RequireStepUpHTTP and StepUpFresh, which guard the consumer's routes. The
-// library's own account changes still take a password or a code (accountStepUpFresh), so a user
-// whose only sign-in method is passkeys keeps today's rules there.
+// library's own account changes still take a password or a code from a user who has one
+// (accountStepUpFresh); a user whose only sign-in method is passkeys needs this step-up for them only
+// under Config.PasskeyAccountStepUp (accountChangeAllowed).
 
 // ReAuthWebauthnBegin (POST /auth/reauth/webauthn/begin, session-gated) starts a passkey assertion
 // over the signed-in user's registered credentials.

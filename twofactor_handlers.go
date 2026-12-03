@@ -40,8 +40,9 @@ func (a *Authenticator) allow2FAAttempt(c *reqCtx, sub string) bool {
 }
 
 // factorChangeAllowed reports whether the signed-in user may add a sign-in factor (TOTP, a passkey, a
-// first password): with a fresh step-up when they already have a factor /auth/reauth can verify, so a
-// stolen session can't give itself one to step up with. A user with none has only the session.
+// first password): with a fresh step-up when they already have a factor to step up with
+// (accountChangeAllowed), so a stolen session can't give itself one. A user with none has only the
+// session.
 //
 // A user with TOTP steps up with a code (or a recovery code), not the password: a passkey completes
 // the second-factor step, so someone holding a stolen session and the password — but never a code —
@@ -51,7 +52,7 @@ func (a *Authenticator) factorChangeAllowed(c *reqCtx, au *AuthUser) bool {
 	if has, err := a.userHasTOTP(au.ID); has || err != nil {
 		return a.stepUpFresh(c.Request, accountStepUpMaxAge, stepUpCode)
 	}
-	return !a.hasReauthFactor(au.ID) || a.accountStepUpFresh(c.Request, accountStepUpMaxAge)
+	return a.accountChangeAllowed(c.Request, au.ID)
 }
 
 // TOTPBegin (POST /auth/2fa/totp/begin, session-gated) starts enrollment: generate a fresh secret

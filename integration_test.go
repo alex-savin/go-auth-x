@@ -74,13 +74,23 @@ func (m *capMailer) waitFor(t *testing.T, needle string) capMsg {
 
 func newTestAuth(t *testing.T) (*authx.Authenticator, *memory.Store, *capMailer) {
 	t.Helper()
+	return newTestAuthWith(t, nil)
+}
+
+// newTestAuthWith is newTestAuth with its Config changed by mod first (when not nil).
+func newTestAuthWith(t *testing.T, mod func(*authx.Config)) (*authx.Authenticator, *memory.Store, *capMailer) {
+	t.Helper()
 	store := memory.New()
 	mailer := &capMailer{}
-	a, err := authx.New(context.Background(), authx.Config{
+	cfg := authx.Config{
 		SessionSecret: []byte(testSecret),
 		AppURL:        "https://app.example.com",
 		OwnerEmail:    "owner@example.com",
-	})
+	}
+	if mod != nil {
+		mod(&cfg)
+	}
+	a, err := authx.New(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

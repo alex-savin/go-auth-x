@@ -39,6 +39,9 @@ func (a *Authenticator) AuthConfig(c *reqCtx) {
 			"password": a.LocalEnabled(),
 			"code":     a.TwoFactorEnabled(),
 			"passkey":  a.LocalEnabled() && a.wauthn != nil,
+			// Whether a passkey-only user's account changes take a passkey step-up
+			// (Config.PasskeyAccountStepUp): answer their 403 reauth_required with one.
+			"passkeyForAccount": a.LocalEnabled() && a.wauthn != nil && a.cfg.PasskeyAccountStepUp,
 		},
 		// Every enabled social provider by slug (built-ins + generic OIDC), for rendering buttons.
 		"socialProviders": a.enabledSocialProviders(),
