@@ -3,22 +3,22 @@ module github.com/alex-savin/go-auth-x
 go 1.27.0
 
 require (
-	github.com/coreos/go-oidc/v3 v3.21.0
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/glebarez/sqlite v1.11.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/go-ldap/ldap/v3 v3.4.15
 	github.com/go-webauthn/webauthn v0.18.2
-	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/rs/cors v1.11.1
-	github.com/zitadel/oidc/v3 v3.53.0
-	golang.org/x/crypto v0.59.0
+	github.com/zitadel/oidc/v3 v3.53.2
+	golang.org/x/crypto v0.60.0
 	golang.org/x/oauth2 v0.38.0
 	gorm.io/gorm v1.31.2
 )
 
 require (
 	github.com/Azure/go-ntlmssp v0.1.1 // indirect
-	github.com/bmatcuk/doublestar/v4 v4.10.4 // indirect
+	github.com/bmatcuk/doublestar/v4 v4.10.7 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
