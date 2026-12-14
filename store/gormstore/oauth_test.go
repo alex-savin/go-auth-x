@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -590,4 +591,60 @@ func testOAuthStore(t *testing.T, newStore func(t *testing.T) authx.OAuthStore) 
 		check("refresh token", func(id string) error { _, err := s.OAuthRefreshToken(id); return err },
 			[]string{"t-live"}, gone)
 	})
+}
+
+// Deleting clients never reads the clients table in a subquery of a DELETE from it. MySQL refuses
+// that (error 1093), and since the expiry clean-up runs in one transaction, every expired OAuth
+// record stayed there. The statements are checked as they run, so no MySQL is needed.
+func TestClientDeletesReadIDsFirst(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "authx.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var deletes []string
+	if err := db.Callback().Delete().After("gorm:delete").Register("test:record", func(tx *gorm.DB) {
+		mu.Lock()
+		defer mu.Unlock()
+		deletes = append(deletes, tx.Statement.SQL.String())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for _, c := range []*authx.OAuthClient{
+		{ID: "kept", CreatedAt: now},
+		{ID: "gone", CreatedAt: now},
+		{ID: "stale", Dynamic: true, CreatedAt: now.Add(-48 * time.Hour)},
+	} {
+		if err := s.CreateOAuthClient(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DeleteOAuthClient("gone"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteExpiredOAuth(now, now.Add(-time.Hour), now.Add(-24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{"kept": true, "gone": false, "stale": false} {
+		if _, err := s.OAuthClient(id); (err == nil) != want {
+			t.Errorf("client %s: there %v, want %v (%v)", id, err == nil, want, err)
+		}
+	}
+	clients := 0
+	for _, q := range deletes {
+		if strings.HasPrefix(q, "DELETE FROM `authx_oauth_clients`") {
+			clients++
+			if strings.Contains(strings.ToUpper(q), "SELECT") {
+				t.Errorf("a DELETE from the clients table reads it in a subquery: %s", q)
+			}
+		}
+	}
+	if clients < 2 {
+		t.Fatalf("saw %d client deletes, want 2: %q", clients, deletes)
+	}
 }
