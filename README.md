@@ -907,7 +907,10 @@ go-auth-x/
 
 See **[ROADMAP.md](./ROADMAP.md)** for the full list and **[CHANGELOG.md](./CHANGELOG.md)** for details.
 
-- **v0.17.0** (latest): **passkey step-up for passkey-only accounts** — with `PASSKEY_ACCOUNT_STEPUP`,
+- **v0.18.0** (latest): **access-ended hook** — `OnAccessEnded` tells the host when the library
+  ends a user's access, with the reason; `gormstore`'s single-use checks are single statements and
+  its OAuth clean-up works on MySQL; dependencies updated.
+- **v0.17.0**: **passkey step-up for passkey-only accounts** — with `PASSKEY_ACCOUNT_STEPUP`,
   a user whose only sign-in method is passkeys steps up with one before adding a sign-in method,
   changing the email address or deleting the account. Opt-in; dependencies updated.
 - **v0.16.0**: **step-up with a passkey** — `POST /auth/reauth/webauthn/begin` + `/finish`

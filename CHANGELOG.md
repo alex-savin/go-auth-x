@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] — 2026-12-14
+
+An access-ended hook for hosts, single-statement single-use checks in `gormstore`, a MySQL fix for
+the OAuth clean-up, and updated dependencies. Purely additive for consumers: the hook does nothing
+until a host sets it.
+
 ### Added
 
 - **`Authenticator.OnAccessEnded`: a hook for when the library ends a user's access.** The library
@@ -43,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deleting a client failed. The client ids are now read first and deleted by value, in batches of
   500. SQLite and Postgres behave as before. A test checks the statements as they run, so it needs
   no MySQL.
+
+### Changed
+
+- Dependencies: `golang-jwt/jwt` v5.4.0, `coreos/go-oidc` v3.22.0, `zitadel/oidc` v3.53.2,
+  `golang.org/x/crypto` v0.60.0.
 
 ## [0.17.0] — 2026-12-03
 
@@ -1122,7 +1133,8 @@ First tagged release. A self-contained, embeddable authentication library for Go
 - **Trusted-proxy client-IP** — `X-Forwarded-For` honored only when the direct peer is a
   trusted proxy (`TRUSTED_PROXIES`, or private-range default), so the client IP can't be spoofed.
 
-[Unreleased]: https://github.com/alex-savin/go-auth-x/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/alex-savin/go-auth-x/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.18.0
 [0.17.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.17.0
 [0.16.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.16.0
 [0.15.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.15.0
