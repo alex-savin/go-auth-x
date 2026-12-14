@@ -411,28 +411,26 @@ func (s *Store) DeleteTokens(purpose, userID string) error {
 }
 
 // SetPasswordHashIfUnverified sets the password of an account whose email is not verified, and
-// reports false (writing nothing) for a verified or missing one. The check is a write to the user's
-// row, so it and VerifyEmailKeepingPassword take turns: a signup's password lands before the mailbox
-// is proven (and is dropped by the proof) or not at all.
+// reports false (writing nothing) for a verified or missing one. The check and the write are one
+// statement (an insert that selects the user's row only while it is unverified), so it holds
+// whatever the database's transactions do: a signup's password lands before the mailbox is proven
+// (and VerifyEmailKeepingPassword, which marks the email verified first, then drops it) or not at all.
 func (s *Store) SetPasswordHashIfUnverified(userID, hash, algo string) (bool, error) {
 	n, ok := parseID(userID)
 	if !ok || hash == "" {
 		return false, nil
 	}
-	set := false
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		now := time.Now()
-		res := tx.Model(&User{}).Where("id = ? AND email_verified = ?", n, false).Update("updated_at", now)
-		if res.Error != nil || res.RowsAffected == 0 {
-			return res.Error
-		}
-		set = true
-		return tx.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "user_id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"hash", "algo", "updated_at"}),
-		}).Create(&PasswordCredential{UserID: n, Hash: hash, Algo: algo, CreatedAt: now, UpdatedAt: now}).Error
-	})
-	return set && err == nil, err
+	now := time.Now()
+	q := `INSERT INTO authx_password_credentials (user_id, hash, algo, created_at, updated_at)
+SELECT id, ?, ?, ?, ? FROM authx_users WHERE id = ? AND email_verified = ?
+ON CONFLICT (user_id) DO UPDATE SET hash = excluded.hash, algo = excluded.algo, updated_at = excluded.updated_at`
+	if s.db.Name() == "mysql" {
+		q = `INSERT INTO authx_password_credentials (user_id, hash, algo, created_at, updated_at)
+SELECT * FROM (SELECT id, ? AS hash, ? AS algo, ? AS created_at, ? AS updated_at FROM authx_users WHERE id = ? AND email_verified = ?) AS v
+ON DUPLICATE KEY UPDATE hash = v.hash, algo = v.algo, updated_at = v.updated_at`
+	}
+	res := s.db.Exec(q, hash, algo, now, now, n, false)
+	return res.Error == nil && res.RowsAffected > 0, res.Error
 }
 
 // VerifyEmailKeepingPassword marks the email verified and, in the same transaction, removes the
@@ -496,34 +494,30 @@ func (s *Store) CreateToken(purpose, userID, email string, tokenHash []byte, exp
 	}).Error
 }
 
-// ConsumeToken atomically redeems a single-use token: locks the row, rejects already-consumed
-// or expired tokens, and stamps ConsumedAt.
+// ConsumeToken redeems a single-use token: it refuses an unknown, consumed or expired one, and
+// stamps ConsumedAt. The redemption is one conditional statement (consumed_at is set only while it is
+// still empty), so of requests racing on one token exactly one succeeds, whatever the database's
+// transactions do.
 func (s *Store) ConsumeToken(purpose string, tokenHash []byte) (*authx.TokenClaim, error) {
-	var claim *authx.TokenClaim
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		var t AuthToken
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("purpose = ? AND token_hash = ?", purpose, tokenHash).First(&t).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return authx.ErrTokenInvalid
-		}
-		if err != nil {
-			return err
-		}
-		if t.ConsumedAt != nil || time.Now().After(t.ExpiresAt) {
-			return authx.ErrTokenInvalid
-		}
-		now := time.Now()
-		if err := tx.Model(&AuthToken{}).Where("id = ?", t.ID).Update("consumed_at", now).Error; err != nil {
-			return err
-		}
-		claim = &authx.TokenClaim{UserID: userIDStr(t.UserID), Email: t.Email}
-		return nil
-	})
+	var t AuthToken
+	err := s.db.Where("purpose = ? AND token_hash = ?", purpose, tokenHash).First(&t).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, authx.ErrTokenInvalid
+	}
 	if err != nil {
 		return nil, err
 	}
-	return claim, nil
+	if t.ConsumedAt != nil || time.Now().After(t.ExpiresAt) {
+		return nil, authx.ErrTokenInvalid
+	}
+	res := s.db.Model(&AuthToken{}).Where("id = ? AND consumed_at IS NULL", t.ID).Update("consumed_at", time.Now())
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected != 1 {
+		return nil, authx.ErrTokenInvalid
+	}
+	return &authx.TokenClaim{UserID: userIDStr(t.UserID), Email: t.Email}, nil
 }
 
 func (s *Store) SetEmail(userID, newEmail string) error {
@@ -647,48 +641,56 @@ func (s *Store) CreateEmailOTP(purpose, email string, codeHash []byte, expiresAt
 	})
 }
 
-// VerifyEmailOTP atomically checks a code for (purpose,email): it locks the row, rejects an
-// expired/absent code, compares in constant time, and consumes the code on success OR once the attempt
-// cap is reached — so a 6-digit code can be guessed at most maxAttempts times.
+// VerifyEmailOTP checks a code for (purpose,email): it rejects an expired or absent code, spends one
+// attempt, compares in constant time, and consumes the code on success or once the attempts are used
+// up, so a 6-digit code can be guessed at most maxAttempts times. The attempt is spent before the
+// compare by one conditional statement (attempts goes up only while it is below max_attempts), and a
+// right code is consumed by deleting its row, which only one request can do: both hold whatever the
+// database's transactions do, for any number of requests at once.
 func (s *Store) VerifyEmailOTP(purpose, email string, codeHash []byte) (*authx.TokenClaim, error) {
 	email = normalizeEmail(email)
-	var claim *authx.TokenClaim
-	// invalid is signaled OUT OF BAND rather than by returning an error from the transaction: a wrong
-	// guess still has to COMMIT the attempts increment (returning an error would roll it back and defeat
-	// the brute-force cap), so the tx func returns nil on every non-fatal path.
-	var invalid bool
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		var o EmailOTP
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("purpose = ? AND email = ?", purpose, email).First(&o).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			invalid = true
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if time.Now().After(o.ExpiresAt) {
-			invalid = true
-			return tx.Delete(&EmailOTP{}, o.ID).Error
-		}
-		if subtle.ConstantTimeCompare(o.CodeHash, codeHash) == 1 {
-			claim = &authx.TokenClaim{Email: o.Email}
-			return tx.Delete(&EmailOTP{}, o.ID).Error
-		}
-		invalid = true
-		if o.Attempts+1 >= o.MaxAttempts { // this wrong guess exhausts the budget → burn the code
-			return tx.Delete(&EmailOTP{}, o.ID).Error
-		}
-		return tx.Model(&EmailOTP{}).Where("id = ?", o.ID).Update("attempts", o.Attempts+1).Error
-	})
+	var o EmailOTP
+	err := s.db.Where("purpose = ? AND email = ?", purpose, email).First(&o).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, authx.ErrTokenInvalid
+	}
 	if err != nil {
 		return nil, err
 	}
-	if invalid || claim == nil {
+	burn := func() error { return s.db.Where("id = ?", o.ID).Delete(&EmailOTP{}).Error }
+	if time.Now().After(o.ExpiresAt) {
+		if err := burn(); err != nil {
+			return nil, err
+		}
 		return nil, authx.ErrTokenInvalid
 	}
-	return claim, nil
+	res := s.db.Model(&EmailOTP{}).Where("id = ? AND attempts < max_attempts", o.ID).
+		UpdateColumn("attempts", gorm.Expr("attempts + 1"))
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected != 1 { // the attempts are used up (or the code is gone)
+		if err := burn(); err != nil {
+			return nil, err
+		}
+		return nil, authx.ErrTokenInvalid
+	}
+	if subtle.ConstantTimeCompare(o.CodeHash, codeHash) == 1 {
+		res := s.db.Where("id = ?", o.ID).Delete(&EmailOTP{})
+		if res.Error != nil {
+			return nil, res.Error
+		}
+		if res.RowsAffected != 1 { // another request consumed it first
+			return nil, authx.ErrTokenInvalid
+		}
+		return &authx.TokenClaim{Email: o.Email}, nil
+	}
+	if o.Attempts+1 >= o.MaxAttempts { // this wrong guess used up the budget: burn the code
+		if err := burn(); err != nil {
+			return nil, err
+		}
+	}
+	return nil, authx.ErrTokenInvalid
 }
 
 // PeekToken validates a token without consuming it (read-only): same not-found/consumed/expired rules
