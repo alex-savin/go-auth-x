@@ -5,6 +5,16 @@ Direction and planned work for the library. Authoritative usage/feature docs liv
 
 ## Shipped
 
+### v0.18.0 — access-ended hook + gormstore hardening · additive
+
+- **`OnAccessEnded`** — the host is told when the library ends a user's access (a password reset or
+  change, an operator's reset or sign-out, a ban, a disable, a deletion, a takeover), with the
+  reason, so it can end what it keeps itself.
+- **gormstore** — single-use checks (tokens, email codes, signup passwords) are one conditional
+  statement each; the OAuth clean-up works on MySQL.
+- Dependencies: `golang-jwt/jwt` v5.4.0, `coreos/go-oidc` v3.22.0, `zitadel/oidc` v3.53.2,
+  `golang.org/x/crypto` v0.60.0.
+
 ### v0.17.0 — passkey step-up for passkey-only accounts · opt-in
 
 - **`PASSKEY_ACCOUNT_STEPUP`** (`Config.PasskeyAccountStepUp`) — a user whose only sign-in method is
@@ -248,4 +258,4 @@ demands it** — it's the IdP-shaped edge the README's positioning deliberately 
 
 ---
 
-_Updated 2026-12-03._
+_Updated 2026-12-14._
