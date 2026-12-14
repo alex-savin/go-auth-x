@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   together. The attempt is now spent before the code is compared (the budget is unchanged). No
   schema change.
 
+- **gormstore on MySQL: deleting OAuth clients, and the OAuth clean-up.** `DeleteOAuthClient` and
+  the stale-client step of `DeleteExpiredOAuth` deleted with `id IN (SELECT id FROM` the same
+  table`)`, which MySQL refuses (error 1093). As the clean-up runs in one transaction, it was rolled
+  back each time, so on MySQL expired auth requests, tokens and dead grants were never deleted, and
+  deleting a client failed. The client ids are now read first and deleted by value, in batches of
+  500. SQLite and Postgres behave as before. A test checks the statements as they run, so it needs
+  no MySQL.
+
 ## [0.17.0] — 2026-12-03
 
 Passkey step-up for the account changes of users whose only sign-in method is passkeys, behind an
