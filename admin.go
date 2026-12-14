@@ -515,6 +515,9 @@ func (a *Authenticator) adminSetDisabled(c *reqCtx) {
 	if *body.Disabled && a.sessions != nil {
 		_ = a.sessions.RevokeAllForUser(u.Sub)
 	}
+	if *body.Disabled {
+		a.accessEnded(u, id, AccessEndDisabled)
+	}
 	c.JSON(http.StatusOK, H{"ok": true, "disabled": *body.Disabled})
 }
 

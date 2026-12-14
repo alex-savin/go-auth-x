@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`Authenticator.OnAccessEnded`: a hook for when the library ends a user's access.** The library
+  ends its own sessions, OAuth grants and pending email change, but not what a host keeps itself
+  (credentials of its own, connections it holds open). The callback gets the user and the reason
+  (`AccessEnd`), after the library's own part is done:
+  - `password_reset`: a reset by emailed link;
+  - `admin_password` and `admin_sign_out`: an operator set the password or signed the user out
+    everywhere;
+  - `sign_out_others`: the user signed out their other sessions;
+  - `banned`, `disabled`, `deleted`: by an operator, or (deleted) by the user;
+  - `takeover`: an unverified account passed to whoever proved its mailbox (a link, a code, an
+    invite or a provider's verified email), unless the browser that signed it up proved it.
+
+  It runs synchronously on the request and can't fail it. Deprovisioning by `scim` and `ldapsync`
+  writes the store directly and doesn't call it: the account is disabled, which a host checks at
+  sign-in.
+
 ### Fixed
 
 - **gormstore on MySQL: deleting OAuth clients, and the OAuth clean-up.** `DeleteOAuthClient` and

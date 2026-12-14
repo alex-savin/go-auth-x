@@ -101,6 +101,8 @@ type Authenticator struct {
 	// — sufficient for the typical single-process BFF; a multi-replica deployment needing cross-node
 	// atomicity should enforce the invariant in its store. Removals are rare, so one lock is ample.
 	credMu sync.Mutex
+	// onAccessEnded is the host's OnAccessEnded callback (nil: none).
+	onAccessEnded func(AccessEndedEvent)
 }
 
 // SetAuthorizer installs an optional post-login authorization hook.

@@ -356,6 +356,7 @@ func (a *Authenticator) resolveSocialUserFor(provider, subject, email, name, con
 			if err := a.takeOver(u); err != nil {
 				return nil, err
 			}
+			a.accessEnded(u, "", AccessEndTakeover)
 			if err := a.creds.LinkOAuth(u.ID, provider, subject, email); err != nil {
 				return nil, err
 			}
@@ -372,6 +373,7 @@ func (a *Authenticator) resolveSocialUserFor(provider, subject, email, name, con
 			return nil, rerr
 		}
 		_ = a.creds.LinkOAuth(nu.ID, provider, subject, email)
+		a.accessEnded(u, "", AccessEndTakeover) // the squatter's account, as it was
 		return nu, nil
 	} else if !errors.Is(err, ErrNoUser) {
 		return nil, err
