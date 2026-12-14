@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (credentials of its own, connections it holds open). The callback gets the user and the reason
   (`AccessEnd`), after the library's own part is done:
   - `password_reset`: a reset by emailed link;
+  - `password_changed`: the signed-in user set or changed their own password (their other sessions
+    end, this one stays);
   - `admin_password` and `admin_sign_out`: an operator set the password or signed the user out
     everywhere;
   - `sign_out_others`: the user signed out their other sessions;

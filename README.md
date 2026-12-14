@@ -85,7 +85,7 @@ IdP hand-off, no "double login page."
 - 📵 **Revocable sessions** *(optional)* — a pluggable `SessionStore` adds list/revoke-device,
   sign-out-everywhere, and ban-revokes-all over the stateless default.
 - 🪝 **Access-ended hook** — `OnAccessEnded` tells the host when the library has ended a user's
-  access (a password reset, an operator's reset or sign-out, a ban, a disable, a deletion, an
+  access (a password reset or change, an operator's reset or sign-out, a ban, a disable, a deletion, an
   unverified account taken over), with the reason, so the host ends what it keeps itself.
 - 🛡 **CSRF** — double-submit token + optional **trusted-origins** allow-list (defense-in-depth);
   sign-out by `POST`; opt-in **`__Host-` cookies** a sibling subdomain can't plant.
