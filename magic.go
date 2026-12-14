@@ -114,16 +114,31 @@ func (a *Authenticator) claimMailbox(c *reqCtx, u *AuthUser, keepBoundPassword b
 		if hash, _, err := a.passwordHash(u.ID); err == nil && keepBoundPassword && a.signupBound(c, u.ID, hash) {
 			keep = hash
 		}
-		return ss.VerifyEmailKeepingPassword(u.ID, keep)
+		if err := ss.VerifyEmailKeepingPassword(u.ID, keep); err != nil {
+			return err
+		}
+		if keep == "" {
+			a.accessEnded(u, "", AccessEndTakeover)
+		}
+		return nil
 	}
 	a.signupMu.Lock()
 	defer a.signupMu.Unlock()
-	if hash, _, err := a.passwordHash(u.ID); err == nil && !(keepBoundPassword && a.signupBound(c, u.ID, hash)) {
-		if err := a.creds.SetPasswordHash(u.ID, "", ""); err != nil {
-			return err
+	kept := false
+	if hash, _, err := a.passwordHash(u.ID); err == nil {
+		if kept = keepBoundPassword && a.signupBound(c, u.ID, hash); !kept {
+			if err := a.creds.SetPasswordHash(u.ID, "", ""); err != nil {
+				return err
+			}
 		}
 	}
-	return a.creds.SetEmailVerified(u.ID, true)
+	if err := a.creds.SetEmailVerified(u.ID, true); err != nil {
+		return err
+	}
+	if !kept {
+		a.accessEnded(u, "", AccessEndTakeover)
+	}
+	return nil
 }
 
 // takeOver hands an unverified account to whoever just proved its mailbox some other way than a

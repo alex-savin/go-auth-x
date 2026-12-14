@@ -51,6 +51,7 @@ func TestSocialSignInKeepsAProvisionedAccount(t *testing.T) {
 	g, _ := s.CreateGroup("staff", "")
 	_ = s.AddUserToGroup(u.ID, g.ID)
 	_ = s.SetPasswordHash(u.ID, "a-password-someone-signed-up-with", "bcrypt") // anyone can sign up for the address
+	ev := (&events{}).hook(a)
 
 	c := newClient(t, a)
 	if w := idp.socialSignIn(t, c, "gitlab", jwt.MapClaims{"sub": "gl-alice", "email": "alice@x.com", "email_verified": true}); w.Code != http.StatusFound {
@@ -66,6 +67,7 @@ func TestSocialSignInKeepsAProvisionedAccount(t *testing.T) {
 	if _, _, err := s.PasswordHash(u.ID); err == nil {
 		t.Fatal("a password from before the proof must not be kept")
 	}
+	ev.expect(t, u, authx.AccessEndTakeover) // what the host keeps for the account ends too
 	if me := decode(t, c.do("GET", "/auth/me", nil)); me["email"] != "alice@x.com" {
 		t.Fatalf("signed in as %v", me)
 	}
@@ -77,6 +79,7 @@ func TestSocialSignInKeepsAProvisionedAccount(t *testing.T) {
 	if bob, _ := s.UserByEmail("bob@x.com"); bob == nil || bob.ID == sq.ID {
 		t.Fatalf("a squatter's unverified signup must be replaced: %+v", bob)
 	}
+	ev.expect(t, sq, authx.AccessEndTakeover)
 }
 
 // A login flow is finished at the provider it was started with.

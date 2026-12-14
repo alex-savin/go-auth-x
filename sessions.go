@@ -175,6 +175,7 @@ func (a *Authenticator) SessionRevokeOthers(c *reqCtx) {
 	if a.creds != nil {
 		if u, uerr := a.creds.UserBySub(sc.Subject); uerr == nil {
 			a.cancelPendingEmailChange(u.ID)
+			a.accessEnded(u, "", AccessEndSignOutOthers)
 		}
 	}
 	c.JSON(http.StatusOK, H{"ok": true, "revoked": revoked})
@@ -205,8 +206,9 @@ func (a *Authenticator) revokeOtherSessions(sub, keepSID string) (int, error) {
 // endAllAccess ends everything that acts as u: its sessions, the grants it gave OAuth clients (when
 // the credential store is also the OAuth provider's, as both reference stores are), and a change of
 // address it has pending. For when an account is taken back — a password reset, an operator's reset
-// or sign-out — from whoever may hold a session or a refresh token of it.
-func (a *Authenticator) endAllAccess(u *AuthUser) {
+// or sign-out — from whoever may hold a session or a refresh token of it. Then the host's
+// OnAccessEnded callback ends what the host keeps, for why.
+func (a *Authenticator) endAllAccess(u *AuthUser, why AccessEnd) {
 	if a.sessions != nil {
 		_ = a.sessions.RevokeAllForUser(u.Sub)
 	}
@@ -214,4 +216,5 @@ func (a *Authenticator) endAllAccess(u *AuthUser) {
 		_, _ = os.RevokeOAuthGrants(OAuthGrantFilter{Subject: u.Sub}, time.Now().UTC())
 	}
 	a.cancelPendingEmailChange(u.ID)
+	a.accessEnded(u, "", why)
 }

@@ -84,6 +84,9 @@ IdP hand-off, no "double login page."
 - 🔄 **Key rotation** — `PreviousSessionSecrets` verify-list rotates `SESSION_SECRET` without mass logout.
 - 📵 **Revocable sessions** *(optional)* — a pluggable `SessionStore` adds list/revoke-device,
   sign-out-everywhere, and ban-revokes-all over the stateless default.
+- 🪝 **Access-ended hook** — `OnAccessEnded` tells the host when the library has ended a user's
+  access (a password reset, an operator's reset or sign-out, a ban, a disable, a deletion, an
+  unverified account taken over), with the reason, so the host ends what it keeps itself.
 - 🛡 **CSRF** — double-submit token + optional **trusted-origins** allow-list (defense-in-depth);
   sign-out by `POST`; opt-in **`__Host-` cookies** a sibling subdomain can't plant.
 - 🧩 **Framework-agnostic** — mount as an `http.Handler`; net/http middleware for chi/echo/stdlib.
@@ -169,6 +172,9 @@ func main() {
 	authn.SetMailer(mailer.FromEnv())       // optional: enables magic-link / email-OTP / verify / reset
 	authn.SetAuthorizer(store.Authorizer()) // safe identity upsert (wrap to add provisioning)
 	authn.SetLocalEnabled(true)             // turn on password + passkey + email
+	authn.OnAccessEnded(func(e authx.AccessEndedEvent) { // optional: end what your app keeps for the user
+		log.Printf("access ended for %s: %s", e.UserID, e.Reason)
+	})
 
 	mux := http.NewServeMux()
 	mux.Handle("/auth/", authn.Handler()) // /auth/* (JSON + ceremony endpoints; you own the UI)

@@ -100,7 +100,7 @@ func (a *Authenticator) adminSetPassword(c *reqCtx) {
 	}
 	// An operator resets a password to take an account back: as with the user's own reset, what was
 	// signed in to it ends.
-	a.endAllAccess(u)
+	a.endAllAccess(u, AccessEndAdminPassword)
 	a.creds.RecordAudit(id, u.Email, c.ClientIP(), "admin", "set_password", true, a.adminActor(c))
 	c.JSON(http.StatusOK, H{"ok": true})
 }
@@ -130,6 +130,10 @@ func (a *Authenticator) adminDeleteUser(c *reqCtx) {
 	if a.sessions != nil && uerr == nil {
 		_ = a.sessions.RevokeAllForUser(u.Sub)
 	}
+	if uerr != nil {
+		u = nil
+	}
+	a.accessEnded(u, id, AccessEndDeleted)
 	c.JSON(http.StatusOK, H{"ok": true})
 }
 
@@ -194,6 +198,9 @@ func (a *Authenticator) adminSetBan(c *reqCtx) {
 	}
 	if body.Banned && a.sessions != nil && u != nil {
 		_ = a.sessions.RevokeAllForUser(u.Sub)
+	}
+	if body.Banned {
+		a.accessEnded(u, id, AccessEndBanned)
 	}
 	c.JSON(http.StatusOK, H{"ok": true, "banned": body.Banned})
 }
@@ -332,8 +339,10 @@ func (a *Authenticator) adminRevokeUserSessions(c *reqCtx) {
 		return
 	}
 	if a.creds != nil {
-		a.endAllAccess(u) // the user's OAuth grants and pending change of address too
+		a.endAllAccess(u, AccessEndAdminSignOut) // the user's OAuth grants and pending change of address too
 		a.creds.RecordAudit(id, u.Email, c.ClientIP(), "admin", "revoke_sessions", true, a.adminActor(c))
+	} else {
+		a.accessEnded(u, "", AccessEndAdminSignOut)
 	}
 	c.JSON(http.StatusOK, H{"ok": true})
 }

@@ -111,6 +111,7 @@ func (a *Authenticator) AccountDelete(c *reqCtx) {
 	if a.sessions != nil {
 		_ = a.sessions.RevokeAllForUser(au.Sub)
 	}
+	a.accessEnded(au, "", AccessEndDeleted)
 	a.clearCookie(c, sessionCookie)
 	a.clearCookie(c, csrfCookie)
 	a.clearCookie(c, stepUpCookie)
