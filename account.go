@@ -100,6 +100,7 @@ func (a *Authenticator) AccountSetPassword(c *reqCtx) {
 		a.revokeOtherSessions(au.Sub, sc.SID)
 	}
 	a.cancelPendingEmailChange(au.ID)
+	a.accessEnded(au, "", AccessEndPasswordChanged)
 	a.creds.RecordAudit(au.ID, au.Email, c.ClientIP(), "password", "password_changed", true, "")
 	c.JSON(http.StatusOK, H{"ok": true})
 }

@@ -68,6 +68,11 @@ func TestOnAccessEnded(t *testing.T) {
 	}
 	ev.expect(t, u, authx.AccessEndSignOutOthers)
 
+	if w := c1.do("POST", "/auth/api/account/password", map[string]any{"current": "correct-horse-9!", "new": "a-changed-passphrase-4"}); w.Code != http.StatusOK {
+		t.Fatalf("password change = %d %s", w.Code, w.Body.String())
+	}
+	ev.expect(t, u, authx.AccessEndPasswordChanged)
+
 	_ = c1.do("POST", "/auth/password/reset/request", map[string]any{"email": "u@x.com"})
 	token := tokenRe.FindStringSubmatch(mailer.waitFor(t, "Reset your password").html)[1]
 	if w := c1.do("POST", "/auth/password/reset/confirm", map[string]any{"token": token, "password": "brand-new-passphrase-2"}); w.Code != http.StatusOK {

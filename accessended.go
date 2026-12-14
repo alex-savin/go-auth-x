@@ -12,6 +12,10 @@ const (
 	// AccessEndPasswordReset: the user reset their password with an emailed link, which is how an
 	// account is taken back.
 	AccessEndPasswordReset AccessEnd = "password_reset"
+	// AccessEndPasswordChanged: the signed-in user set or changed their own password
+	// (POST /auth/api/account/password), which ends their other sessions; this one goes on. A
+	// changed password is often a response to a stolen one.
+	AccessEndPasswordChanged AccessEnd = "password_changed"
 	// AccessEndAdminPassword: an operator set the user's password (POST /auth/admin/users/{id}/password).
 	AccessEndAdminPassword AccessEnd = "admin_password"
 	// AccessEndAdminSignOut: an operator signed the user out everywhere
