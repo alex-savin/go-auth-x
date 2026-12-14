@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **gormstore: the single-use checks are single statements.** Redeeming a token, spending an
+  attempt at an email code, and setting a signup password while the email is unverified are each
+  decided by one conditional statement, instead of a read and then a write inside a transaction. They
+  no longer depend on the database's transactions or row locks to hold when requests arrive at once:
+  a token is redeemed once, a code is used once, and wrong guesses made together spend the budget
+  together. The attempt is now spent before the code is compared (the budget is unchanged). No
+  schema change.
 - **gormstore on MySQL: deleting OAuth clients, and the OAuth clean-up.** `DeleteOAuthClient` and
   the stale-client step of `DeleteExpiredOAuth` deleted with `id IN (SELECT id FROM` the same
   table`)`, which MySQL refuses (error 1093). As the clean-up runs in one transaction, it was rolled
