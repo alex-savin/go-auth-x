@@ -249,15 +249,32 @@ func deleteOAuthSubject(tx *gorm.DB, sub string) error {
 	return tx.Where("subject = ?", sub).Delete(&OAuthAuthRequest{}).Error
 }
 
-// deleteClients deletes the clients whose ids the subquery selects, and everything issued to them.
+// deleteClients deletes the clients whose ids the query selects, and everything issued to them.
+// The ids are read first, and deleted by value: MySQL refuses a DELETE whose subquery reads the
+// table it deletes from (error 1093), which "id IN (SELECT id FROM clients ...)" would be.
 func deleteClients(tx *gorm.DB, ids *gorm.DB) error {
-	for _, m := range []any{&OAuthAccessToken{}, &OAuthRefreshToken{}, &OAuthGrant{}, &OAuthAuthRequest{}} {
-		if err := tx.Where("client_id IN (?)", ids).Delete(m).Error; err != nil {
+	var list []string
+	if err := ids.Pluck("id", &list).Error; err != nil {
+		return err
+	}
+	for len(list) > 0 {
+		chunk := list[:min(len(list), clientBatch)]
+		list = list[len(chunk):]
+		for _, m := range []any{&OAuthAccessToken{}, &OAuthRefreshToken{}, &OAuthGrant{}, &OAuthAuthRequest{}} {
+			if err := tx.Where("client_id IN ?", chunk).Delete(m).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Where("id IN ?", chunk).Delete(&OAuthClient{}).Error; err != nil {
 			return err
 		}
 	}
-	return tx.Where("id IN (?)", ids).Delete(&OAuthClient{}).Error
+	return nil
 }
+
+// clientBatch is how many clients one statement deletes, well within every dialect's limit on
+// bound values.
+const clientBatch = 500
 
 // --- authorization requests ---
 
