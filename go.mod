@@ -10,8 +10,8 @@ require (
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/rs/cors v1.11.1
-	github.com/zitadel/oidc/v3 v3.53.2
-	golang.org/x/crypto v0.60.0
+	github.com/zitadel/oidc/v3 v3.55.1
+	golang.org/x/crypto v0.61.0
 	golang.org/x/oauth2 v0.38.0
 	gorm.io/gorm v1.31.2
 )
@@ -48,8 +48,8 @@ require (
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	modernc.org/libc v1.80.2 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
