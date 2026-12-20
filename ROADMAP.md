@@ -5,6 +5,13 @@ Direction and planned work for the library. Authoritative usage/feature docs liv
 
 ## Shipped
 
+### v0.18.1 — Sign in with Apple gives the name · fix
+
+- **Apple scopes** are `openid name email`; before, Apple never sent a name, and an account that hid
+  its email had only its relay address to show.
+- **Stores** keep the stored name when a sign-in asserts none (Apple sends it only on the first
+  authorization), as they already keep the stored email.
+
 ### v0.18.0 — access-ended hook + gormstore hardening · additive
 
 - **`OnAccessEnded`** — the host is told when the library ends a user's access (a password reset or
@@ -258,4 +265,4 @@ demands it** — it's the IdP-shaped edge the README's positioning deliberately 
 
 ---
 
-_Updated 2026-12-14._
+_Updated 2026-12-20._

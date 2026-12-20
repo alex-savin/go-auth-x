@@ -907,7 +907,9 @@ go-auth-x/
 
 See **[ROADMAP.md](./ROADMAP.md)** for the full list and **[CHANGELOG.md](./CHANGELOG.md)** for details.
 
-- **v0.18.0** (latest): **access-ended hook** — `OnAccessEnded` tells the host when the library
+- **v0.18.1** (latest): **Sign in with Apple gives the name** — Apple is asked for the user's
+  name, and a sign-in that brings none (Apple sends it only the first time) keeps the stored one.
+- **v0.18.0**: **access-ended hook** — `OnAccessEnded` tells the host when the library
   ends a user's access, with the reason; `gormstore`'s single-use checks are single statements and
   its OAuth clean-up works on MySQL; dependencies updated.
 - **v0.17.0**: **passkey step-up for passkey-only accounts** — with `PASSKEY_ACCOUNT_STEPUP`,
