@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] — 2026-12-20
+
+Sign in with Apple now gives the user's name. A fix: no new options, nothing to change for consumers.
+
 ### Fixed
 
 - **Sign in with Apple now asks for the user's name.** The Apple scopes were `openid email`, so Apple
@@ -1143,7 +1147,8 @@ First tagged release. A self-contained, embeddable authentication library for Go
 - **Trusted-proxy client-IP** — `X-Forwarded-For` honored only when the direct peer is a
   trusted proxy (`TRUSTED_PROXIES`, or private-range default), so the client IP can't be spoofed.
 
-[Unreleased]: https://github.com/alex-savin/go-auth-x/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/alex-savin/go-auth-x/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.18.1
 [0.18.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.18.0
 [0.17.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.17.0
 [0.16.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.16.0
