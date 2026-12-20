@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sign in with Apple now asks for the user's name.** The Apple scopes were `openid email`, so Apple
+  never sent a name, and an account that hid its email ended up with only a relay address
+  (`…@privaterelay.appleid.com`) to show. They are now `openid name email`. Apple sends the name only
+  on the first authorization of the app.
+- **A sign-in that asserts no name keeps the stored name** (`gormstore` and `memory`), as an empty
+  email already keeps the stored address. Apple sends no name after the first authorization, so the
+  name it gave would otherwise be erased at the next sign-in. A non-empty name still updates it.
+
 ## [0.18.0] — 2026-12-14
 
 An access-ended hook for hosts, single-statement single-use checks in `gormstore`, a MySQL fix for

@@ -775,7 +775,10 @@ func (s *Store) upsertUser(sub, email, name string, emailVerified, provisioned b
 				if !bootstrap && !emailVerified {
 					return nil, authx.ErrEmailConflict
 				}
-				upd := map[string]any{"sub": sub, "name": name, "last_login_at": time.Now()}
+				upd := map[string]any{"sub": sub, "last_login_at": time.Now()}
+				if name != "" { // an identity that asserts no name leaves the stored one alone
+					upd["name"] = name
+				}
 				if emailVerified {
 					upd["email_verified"] = true
 				}
@@ -841,7 +844,10 @@ func (s *Store) upsertUser(sub, email, name string, emailVerified, provisioned b
 	// Moving this row onto an email another row already owns must return the typed ErrEmailConflict
 	// (parity with the in-memory store), not a raw driver unique-constraint error — the unique index is
 	// only the fail-closed backstop.
-	upd := map[string]any{"name": name, "last_login_at": time.Now()}
+	upd := map[string]any{"last_login_at": time.Now()}
+	if name != "" { // an identity that asserts no name (Apple after its first sign-in) leaves the stored one alone
+		upd["name"] = name
+	}
 	moved := false
 	switch {
 	case email == "": // an identity that asserts no address leaves the stored one alone

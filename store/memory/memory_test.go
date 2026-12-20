@@ -85,3 +85,27 @@ func TestOAuthLink(t *testing.T) {
 		t.Fatalf("linked lookup: err=%v user=%+v", err, got)
 	}
 }
+
+// Mirrors gormstore: a sign-in that asserts no name (Apple after its first authorization) keeps
+// the stored one; a non-empty name still updates it.
+func TestUpsertUserOnLogin_EmptyNameKeepsStoredName(t *testing.T) {
+	s := New()
+	if _, err := s.UpsertExternalUser("social:apple:1", "a@privaterelay.appleid.com", "Ada Lovelace", true); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.UpsertExternalUser("social:apple:1", "a@privaterelay.appleid.com", "", true)
+	if err != nil || u.Name != "Ada Lovelace" {
+		t.Fatalf("a sign-in with no name must keep the stored name, got %q %v", u.Name, err)
+	}
+	u, err = s.UpsertExternalUser("social:apple:1", "a@privaterelay.appleid.com", "Ada King", true)
+	if err != nil || u.Name != "Ada King" {
+		t.Fatalf("a sign-in with a name must update it, got %q %v", u.Name, err)
+	}
+	if _, err := s.UpsertUserOnLogin("oidc:2", "b@x.com", "Grace Hopper", true); err != nil {
+		t.Fatal(err)
+	}
+	u, err = s.UpsertUserOnLogin("oidc:3", "b@x.com", "", true)
+	if err != nil || u.Name != "Grace Hopper" {
+		t.Fatalf("a rebind with no name must keep the stored name, got %q %v", u.Name, err)
+	}
+}

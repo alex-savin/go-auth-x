@@ -703,7 +703,9 @@ func (s *Store) upsertUser(sub, email, name string, emailVerified, provisioned b
 		case emailVerified:
 			u.emailVerified = true
 		}
-		u.name = name
+		if name != "" { // an identity that asserts no name leaves the stored one alone (Apple sends it once)
+			u.name = name
+		}
 		return view(u), nil
 	}
 	// No address, no account to link: an empty email never matches another row.
@@ -717,7 +719,10 @@ func (s *Store) upsertUser(sub, email, name string, emailVerified, provisioned b
 				return nil, authx.ErrEmailConflict
 			}
 			s.moveSubjectLocked(existing.sub, sub)
-			existing.sub, existing.name = sub, name
+			existing.sub = sub
+			if name != "" {
+				existing.name = name
+			}
 			if emailVerified {
 				existing.emailVerified = true
 			}

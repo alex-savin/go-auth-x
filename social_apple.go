@@ -23,6 +23,11 @@ import (
 
 const appleIssuer = "https://appleid.apple.com"
 
+// appleScopes: "name" makes Apple send the user's name (the form_post `user` field). Apple sends it
+// only when asked for, and only on the first authorization of this app; later sign-ins carry none,
+// so the stores keep a stored name when a sign-in asserts none.
+var appleScopes = []string{oidc.ScopeOpenID, "name", "email"}
+
 func (a *Authenticator) appleConfigured() bool {
 	return a.cfg.AppleClientID != "" && a.cfg.AppleTeamID != "" && a.cfg.AppleKeyID != "" && a.cfg.ApplePrivateKey != ""
 }
@@ -46,7 +51,7 @@ func (a *Authenticator) enableApple(ctx context.Context) {
 	a.appleOAuth = &oauth2.Config{
 		ClientID: a.cfg.AppleClientID, // ClientSecret is generated per exchange (a signed JWT)
 		Endpoint: p.Endpoint(), RedirectURL: a.socialRedirect("apple"),
-		Scopes: []string{oidc.ScopeOpenID, "email"},
+		Scopes: appleScopes,
 	}
 }
 

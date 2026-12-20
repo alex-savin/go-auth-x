@@ -557,3 +557,28 @@ func TestUpsertUserOnLogin_LinkingMatrix(t *testing.T) {
 		}
 	})
 }
+
+// Apple sends the user's name only on the first authorization: a later sign-in that asserts no
+// name must keep the stored one, and a non-empty name still updates it.
+func TestUpsertUserOnLogin_EmptyNameKeepsStoredName(t *testing.T) {
+	s := newStore(t)
+	if _, err := s.UpsertExternalUser("social:apple:1", "a@privaterelay.appleid.com", "Ada Lovelace", true); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.UpsertExternalUser("social:apple:1", "a@privaterelay.appleid.com", "", true)
+	if err != nil || u.Name != "Ada Lovelace" {
+		t.Fatalf("a sign-in with no name must keep the stored name, got %q %v", u.Name, err)
+	}
+	u, err = s.UpsertExternalUser("social:apple:1", "a@privaterelay.appleid.com", "Ada King", true)
+	if err != nil || u.Name != "Ada King" {
+		t.Fatalf("a sign-in with a name must update it, got %q %v", u.Name, err)
+	}
+	// Rebinding a verified row to a new subject keeps its name too when the login has none.
+	if _, err := s.UpsertUserOnLogin("oidc:2", "b@x.com", "Grace Hopper", true); err != nil {
+		t.Fatal(err)
+	}
+	u, err = s.UpsertUserOnLogin("oidc:3", "b@x.com", "", true)
+	if err != nil || u.Name != "Grace Hopper" {
+		t.Fatalf("a rebind with no name must keep the stored name, got %q %v", u.Name, err)
+	}
+}
