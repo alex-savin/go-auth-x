@@ -122,3 +122,19 @@ func TestMicrosoftConsumerTenantIDIsMultiTenant(t *testing.T) {
 		t.Error("a single organization's tenant is not multi-tenant")
 	}
 }
+
+// Without the "name" scope Apple never sends the user's name, and an account signed in with
+// "Hide My Email" ends up with only a relay address to show.
+func TestAppleScopesAskForName(t *testing.T) {
+	want := map[string]bool{"openid": false, "name": false, "email": false}
+	for _, s := range appleScopes {
+		if _, ok := want[s]; ok {
+			want[s] = true
+		}
+	}
+	for s, ok := range want {
+		if !ok {
+			t.Errorf("Apple scopes %v lack %q", appleScopes, s)
+		}
+	}
+}
