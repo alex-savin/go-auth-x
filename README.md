@@ -919,7 +919,12 @@ go-auth-x/
 
 See **[ROADMAP.md](./ROADMAP.md)** for the full list and **[CHANGELOG.md](./CHANGELOG.md)** for details.
 
-- **v0.18.1** (latest): **Sign in with Apple gives the name** — Apple is asked for the user's
+- **v0.19.0** (latest): **security release** — fixes from a third review: SCIM deactivations from
+  Microsoft Entra that were skipped; an `admin` API key becoming the owner; sign-outs that failed
+  silently; organization access of disabled users without a `SessionStore`. Adds encrypted TOTP secrets
+  (`gormstore.WithTOTPKey`) and emails when a user's sign-in changes. **Upgrade promptly**; several
+  fixes change behavior (see the [CHANGELOG](./CHANGELOG.md)).
+- **v0.18.1**: **Sign in with Apple gives the name** — Apple is asked for the user's
   name, and a sign-in that brings none (Apple sends it only the first time) keeps the stored one.
 - **v0.18.0**: **access-ended hook** — `OnAccessEnded` tells the host when the library
   ends a user's access, with the reason; `gormstore`'s single-use checks are single statements and

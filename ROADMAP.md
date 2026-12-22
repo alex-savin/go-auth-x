@@ -5,6 +5,18 @@ Direction and planned work for the library. Authoritative usage/feature docs liv
 
 ## Shipped
 
+### v0.19.0 — security release · behavior changes (see CHANGELOG)
+
+- **SCIM** — a PATCH on `active` is applied in every form an IdP sends it (Entra's string `"False"`
+  included), or refused.
+- **API keys** — none can create, change or sign out the owner's account, or mint a group it lacks.
+- **Ending access** — a failure to end sessions or OAuth grants is reported; a password change and
+  signing out others end OAuth grants; a disabled user's cookie opens no organization.
+- **`oidcprovider`** — a request continues only in the browser that started it (`AllowOtherBrowser`).
+- **`gormstore.WithTOTPKey`** encrypts TOTP secrets; expired tokens are removed.
+- **Emails** when a user's sign-in changes (`SECURITY_NOTICES_OFF` turns them off); passkey sign-in is
+  throttled.
+
 ### v0.18.1 — Sign in with Apple gives the name · fix
 
 - **Apple scopes** are `openid name email`; before, Apple never sent a name, and an account that hid
@@ -265,4 +277,4 @@ demands it** — it's the IdP-shaped edge the README's positioning deliberately 
 
 ---
 
-_Updated 2026-12-20._
+_Updated 2026-12-21._
