@@ -5,6 +5,16 @@ Direction and planned work for the library. Authoritative usage/feature docs liv
 
 ## Shipped
 
+### v0.20.0 — hardening · behavior changes (see CHANGELOG)
+
+- **Sessions without a `SessionStore`** end when the account is disabled, banned or deleted, or its
+  password changes.
+- **Six-digit codes** — wrong tries are counted over a day: an email after 10; after 30, authenticator
+  codes are refused and emailed codes get 8 digits.
+- **`Config.StrictSessions`** refuses sessions the store can't check; without it they go on, logged.
+- **Limits** — unused self-registered OAuth clients (`MaxUnusedClients`), 200 resources per SCIM list.
+- **CI** — `gosec`, fuzz tests, and the test suite on both reference stores.
+
 ### v0.19.0 — security release · behavior changes (see CHANGELOG)
 
 - **SCIM** — a PATCH on `active` is applied in every form an IdP sends it (Entra's string `"False"`

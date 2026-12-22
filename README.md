@@ -929,7 +929,11 @@ go-auth-x/
 
 See **[ROADMAP.md](./ROADMAP.md)** for the full list and **[CHANGELOG.md](./CHANGELOG.md)** for details.
 
-- **v0.19.0** (latest): **security release** — fixes from a third review: SCIM deactivations from
+- **v0.20.0** (latest): **hardening** — without a `SessionStore`, sessions end with the account or a new
+  password; guessing at six-digit codes is bounded over a day; `Config.StrictSessions` refuses sessions
+  that can't be checked; self-registered OAuth clients and SCIM lists are limited. An emailed code can
+  now have 8 digits (see the [CHANGELOG](./CHANGELOG.md)).
+- **v0.19.0**: **security release** — fixes from a third review: SCIM deactivations from
   Microsoft Entra that were skipped; an `admin` API key becoming the owner; sign-outs that failed
   silently; organization access of disabled users without a `SessionStore`. Adds encrypted TOTP secrets
   (`gormstore.WithTOTPKey`) and emails when a user's sign-in changes. **Upgrade promptly**; several

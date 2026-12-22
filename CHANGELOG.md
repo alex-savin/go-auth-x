@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-12-21
+
+Hardening after the v0.19.0 security review. If you run without a `SessionStore` or use emailed sign-in
+codes, read **Changed** before you upgrade.
+
 ### Security
 
 - **Without a `SessionStore`, a session ends with the account.** The cookie of a user who was disabled,
@@ -15,9 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Sessions from before the upgrade end on a disable, ban or deletion, but not on a new password.
 - **Guessing at six-digit codes is bounded over a day**, counted in the store on every replica. The
   rate limits alone allowed close to a thousand tries a day. After 10 wrong codes the user is emailed.
-  After 30 in 24 hours, an authenticator code answers `429` until older ones drop out, while recovery codes and
-  passkeys still work; emailed sign-in codes get 8 digits instead of 6, so nobody can be locked out by
-  someone else's wrong tries.
+  After 30 in 24 hours, an authenticator code answers `429` until older ones drop out, while recovery
+  codes and passkeys still work; emailed sign-in codes get 8 digits instead of 6, so nobody can be
+  locked out by someone else's wrong tries.
 - **A failing `SessionStore` no longer goes unnoticed.** A session that can't be checked is tried once
   more, and the failure is logged (at most once a minute). `Config.StrictSessions`
   (`SESSION_STRICT=true`) refuses such sessions; by default they go on, as before.
@@ -1236,7 +1241,8 @@ First tagged release. A self-contained, embeddable authentication library for Go
 - **Trusted-proxy client-IP** — `X-Forwarded-For` honored only when the direct peer is a
   trusted proxy (`TRUSTED_PROXIES`, or private-range default), so the client IP can't be spoofed.
 
-[Unreleased]: https://github.com/alex-savin/go-auth-x/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/alex-savin/go-auth-x/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.20.0
 [0.19.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.19.0
 [0.18.1]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.18.1
 [0.18.0]: https://github.com/alex-savin/go-auth-x/releases/tag/v0.18.0
