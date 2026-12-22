@@ -484,8 +484,16 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 		scimErrorType(w, http.StatusBadRequest, st, detail)
 		return
 	}
+	// Read every op before applying any: an `active` that can't be read is refused, never skipped with
+	// a 200 — the IdP would take the leaver for deprovisioned.
 	for _, op := range p.Operations {
-		if active, ok := activeFromOp(op.Path, op.Value); ok {
+		if _, _, aerr := activeFromOp(op.Op, op.Path, op.Value); aerr != nil {
+			scimErrorType(w, http.StatusBadRequest, "invalidValue", aerr.Error())
+			return
+		}
+	}
+	for _, op := range p.Operations {
+		if active, ok, _ := activeFromOp(op.Op, op.Path, op.Value); ok {
 			if !s.provisioned(cur) {
 				scimErrorType(w, http.StatusBadRequest, "mutability", notProvisioned)
 				return
@@ -512,7 +520,7 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 		// the resource then 404s on the next read, which is how the IdP observes the removal.
 		u = cur
 		for _, op := range p.Operations {
-			if active, ok := activeFromOp(op.Path, op.Value); ok {
+			if active, ok, _ := activeFromOp(op.Op, op.Path, op.Value); ok {
 				u.Disabled = !active
 			}
 		}
@@ -1100,21 +1108,64 @@ func schemaDocs() []map[string]any {
 
 // --- patch / member-value parsers ---
 
-// activeFromOp returns the boolean for an `active` replace op (path "active", or value {"active":x}).
-func activeFromOp(path string, value json.RawMessage) (bool, bool) {
-	if strings.EqualFold(path, "active") {
-		var b bool
-		if json.Unmarshal(value, &b) == nil {
-			return b, true
+// errActive: a PATCH names `active` with something that isn't a boolean.
+var errActive = errors.New("active must be true or false")
+
+// activeFromOp returns the boolean of an op on `active` — by path, or as a member of a pathless op's
+// value — and whether the op is one. The attribute's name is case-insensitive and may carry the User
+// schema's URN (RFC 7644 §3.10). An op on it that can't be read as a boolean, or that removes it, is
+// errActive: the caller refuses it.
+func activeFromOp(op, path string, value json.RawMessage) (active, ok bool, err error) {
+	path = strings.TrimSpace(path)
+	if isActiveAttr(path) {
+		if strings.EqualFold(op, "remove") {
+			return false, false, errActive
+		}
+		active, err = parseActive(value)
+		return active, err == nil, err
+	}
+	if path != "" && !strings.EqualFold(path, schemaUser) {
+		return false, false, nil
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(value, &m) != nil {
+		return false, false, nil
+	}
+	for k, v := range m {
+		if !isActiveAttr(k) {
+			continue
+		}
+		b, perr := parseActive(v)
+		if perr != nil || (ok && b != active) { // two spellings that disagree: neither is guessed at
+			return false, false, errActive
+		}
+		active, ok = b, true
+	}
+	return active, ok, nil
+}
+
+func isActiveAttr(name string) bool {
+	name = strings.TrimSpace(name)
+	return strings.EqualFold(name, "active") || strings.EqualFold(name, schemaUser+":active")
+}
+
+// parseActive reads a boolean, also as a string in any case: Microsoft Entra sends "False" in a
+// PATCH unless its tenant URL carries a compatibility flag.
+func parseActive(value json.RawMessage) (bool, error) {
+	var b *bool
+	if json.Unmarshal(value, &b) == nil && b != nil {
+		return *b, nil
+	}
+	var s string
+	if json.Unmarshal(value, &s) == nil {
+		switch strings.ToLower(strings.TrimSpace(s)) {
+		case "true":
+			return true, nil
+		case "false":
+			return false, nil
 		}
 	}
-	var m map[string]any
-	if json.Unmarshal(value, &m) == nil {
-		if v, ok := m["active"].(bool); ok {
-			return v, true
-		}
-	}
-	return false, false
+	return false, errActive
 }
 
 // memberValuePath is the one member valuePath this server applies: members[value eq "<id>"].

@@ -95,6 +95,12 @@ type Config struct {
 	// the fetch only reaches public addresses.
 	ClientMetadataDocuments bool
 
+	// AllowOtherBrowser lets a request started in one browser be signed in for and approved in
+	// another. By default only the browser that opened /authorize can go on with it, so nobody can
+	// start a request themselves and have a signed-in user approve it from a link. Set it if users
+	// must finish elsewhere, e.g. they sign in by an emailed link that opens in a different browser.
+	AllowOtherBrowser bool
+
 	// AccessTokenTTL is an access token's life (default 1 hour).
 	AccessTokenTTL time.Duration
 	// RefreshTokenTTL is how long a refresh token may go unused (default 30 days).
@@ -139,6 +145,8 @@ type Provider struct {
 	mux    *http.ServeMux
 	reg    *limiter
 	authz  *limiter // authorization requests started, per address
+
+	bindKey []byte // binds a request to the browser that started it (see browser.go)
 
 	now func() time.Time // the clock of key rotation and the metadata cache (tests replace it)
 
@@ -205,6 +213,9 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 
 	p := &Provider{cfg: cfg, prefix: cfg.Prefix, stop: make(chan struct{}), reg: newLimiter(20, time.Hour), now: time.Now}
 	p.store = &storage{p: p, kek: kek}
+	if p.bindKey, err = hkdf.Key(sha256.New, cfg.CryptoKey, nil, "go-auth-x oidcprovider request binding", 32); err != nil {
+		return nil, fmt.Errorf("oidcprovider: %w", err)
+	}
 	p.cimd = newMetadataFetcher(p, nil, false)
 	if err := p.store.rotateKeys(false); err != nil {
 		return nil, err

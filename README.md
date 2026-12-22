@@ -296,6 +296,7 @@ provider activates when its client id + secret are present.
 | `COOKIE_HOST_PREFIX` | `HostCookies` | Send every cookie under a `__Host-` name (`__Host-sweep_session`, `__Host-sweep_csrf`, …), always `Secure`, so a sibling subdomain can't plant one. Needs an https `APP_URL`. Off by default: turning it on signs everyone out once, and the SPA reads the CSRF cookie under its new name (`csrfCookie` in `GET /auth/config`). |
 | `LOGOUT_POST_ONLY` | `DisableGetLogout` | Turn off `GET /auth/logout`, leaving `POST /auth/logout` (with the CSRF token): a GET lets any page sign a user out. |
 | `PASSKEY_ACCOUNT_STEPUP` | `PasskeyAccountStepUp` | Make a user whose only sign-in method is passkeys step up with one before adding a sign-in method, changing the email address or deleting the account (`GET /auth/config` → `reauth.passkeyForAccount`). Off by default: the SPA must answer `403 reauth_required` with a passkey step-up. |
+| `SECURITY_NOTICES_OFF` | `DisableSecurityNotices` | Turn off the emails that tell a user their sign-in changed (a password set, changed or reset; a passkey or linked provider added or removed; two-factor turned on or off). They are sent, to a verified address, whenever a mailer is configured. |
 | `OIDC_ISSUER` | `Issuer` | Enables the OIDC client (with `OIDC_CLIENT_ID`). |
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | `ClientID` / `ClientSecret` | Confidential OIDC client. |
 | `OIDC_REDIRECT_URL` | `RedirectURL` | e.g. `https://app.example.com/auth/callback`. |
@@ -715,6 +716,10 @@ g, err := p.VerifyFor(ctx, bearer, "https://app.example.com/mcp") // g.Subject, 
   refuses a second exchange); a code presented twice ends the grant it made (RFC 6749 §4.1.2).
   A request yields one code, issued at `{Prefix}/authorize/callback` only in a session of the user
   who signed in for it — knowing a request's id is not enough, so send the user's browser there.
+- **One browser per request:** only the browser that opened `/authorize` (a cookie marks it) can go on
+  with the request, so nobody can start one and have a signed-in user approve it from a link. A user
+  who finishes elsewhere — say, signs in by an emailed link that opens in another browser — starts
+  again from the application, unless `AllowOtherBrowser` is set.
 - **Refresh tokens** rotate and are single-use. Replaying one ends the whole grant. A refresh asking
   for fewer scopes narrows that access token only.
 - **Revoking:** `RevokeRef` ends every grant tied to the app's record, `RevokeUser` every grant of a
@@ -762,7 +767,12 @@ the optional `TwoFactorStore`, `SessionStore`, `OrgStore`, `OAuthStore`, and the
 
 - **`gormstore`** — Postgres/SQLite via GORM. `New(db)` migrates self-contained `authx_*` tables
   (so it won't collide with yours) and adds a unique-email index. Ships the **safe verified-email
-  linking rule** and a reference `Authorizer`.
+  linking rule** and a reference `Authorizer`. `New(db, gormstore.WithTOTPKey(key))` encrypts the
+  users' TOTP secrets, those already stored included, with a key of at least 32 random bytes kept
+  outside the database (**recommended**; without it they are stored as they are). Give it to every
+  replica at once, and keep it: without the key `New` fails. `WithTOTPKey(new, old)` changes it.
+  Expired tokens and email codes are removed as new ones are written; the audit log and expired
+  sessions are kept, for you to prune (`authx_login_audit`, `authx_sessions`).
 - **`memory`** — zero-dependency, in-process. Great for tests, demos, and single-process apps; state
   is lost on restart and not shared across replicas.
 
@@ -807,8 +817,9 @@ delete); `""` is the reserved "no user" sentinel.
   **not** the request `Host` (so it can't be spoofed); signed ceremony cookie with a **single-use
   challenge**; **clone detection**.
 - **Factors** — adding a sign-in method takes a fresh step-up, with a code when the user has TOTP;
-  impersonation sessions can't change the account; API keys are scoped (`admin`, `scim`, `app`, `*`)
-  and can't act on the owner.
+  the user is told by email when one is added or removed; impersonation sessions can't change the
+  account; API keys are scoped (`admin`, `scim`, `app`, `*`), grant no scope or group they lack, and
+  can't create or act on the owner's account.
 - **OAuth/OIDC** — Authorization Code + **PKCE (S256)** + `state` + `nonce`, constant-time compares;
   email trusted only when `email_verified` is set (or `OIDC_ASSUME_VERIFIED` for a single trusted IdP).
 - **Rate limiting** — sliding-window per-IP + soft per-account lockout (durable counts; recovery paths
@@ -819,7 +830,8 @@ delete); `""` is the reserved "no user" sentinel.
   passing your proxy, set `TRUSTED_PROXIES` to the proxy itself, or they choose their own IP (and
   per-IP limit, and audit-log address).
 - **Fails closed** — a store error during sign-in ends the sign-in; it is never read as "no such
-  user" or "no second factor".
+  user" or "no second factor". Taking an account back (a reset, a ban, a sign-out) answers 500, not
+  success, when its sessions or OAuth grants could not all be ended.
 - **Reporting a vulnerability** — see [SECURITY.md](./SECURITY.md).
 
 ### Account-linking invariant
@@ -907,7 +919,12 @@ go-auth-x/
 
 See **[ROADMAP.md](./ROADMAP.md)** for the full list and **[CHANGELOG.md](./CHANGELOG.md)** for details.
 
-- **v0.18.1** (latest): **Sign in with Apple gives the name** — Apple is asked for the user's
+- **v0.19.0** (latest): **security release** — fixes from a third review: SCIM deactivations from
+  Microsoft Entra that were skipped; an `admin` API key becoming the owner; sign-outs that failed
+  silently; organization access of disabled users without a `SessionStore`. Adds encrypted TOTP secrets
+  (`gormstore.WithTOTPKey`) and emails when a user's sign-in changes. **Upgrade promptly**; several
+  fixes change behavior (see the [CHANGELOG](./CHANGELOG.md)).
+- **v0.18.1**: **Sign in with Apple gives the name** — Apple is asked for the user's
   name, and a sign-in that brings none (Apple sends it only the first time) keeps the stored one.
 - **v0.18.0**: **access-ended hook** — `OnAccessEnded` tells the host when the library
   ends a user's access, with the reason; `gormstore`'s single-use checks are single statements and

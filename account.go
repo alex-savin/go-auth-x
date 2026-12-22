@@ -1,6 +1,7 @@
 package authx
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -95,13 +96,21 @@ func (a *Authenticator) AccountSetPassword(c *reqCtx) {
 		c.JSON(http.StatusInternalServerError, H{"error": "could not update password"})
 		return
 	}
-	// The other sessions end (a changed password is often a response to a stolen one); this one stays.
+	// The other sessions end (a changed password is often a response to a stolen one), and so do the
+	// grants given to OAuth clients; this session stays.
+	eerr := a.endGrants(au.Sub)
 	if sc := a.sessionOf(c); sc != nil {
-		a.revokeOtherSessions(au.Sub, sc.SID)
+		_, rerr := a.revokeOtherSessions(au.Sub, sc.SID)
+		eerr = errors.Join(eerr, rerr)
 	}
 	a.cancelPendingEmailChange(au.ID)
 	a.accessEnded(au, "", AccessEndPasswordChanged)
 	a.creds.RecordAudit(au.ID, au.Email, c.ClientIP(), "password", "password_changed", true, "")
+	a.notifySecurityChange(au, noticePasswordChanged)
+	if eerr != nil {
+		c.JSON(http.StatusInternalServerError, H{"error": "Your password has been changed, but your other devices could not all be signed out. Sign them out from your account."})
+		return
+	}
 	c.JSON(http.StatusOK, H{"ok": true})
 }
 
@@ -135,6 +144,7 @@ func (a *Authenticator) PasskeyRemove(c *reqCtx) {
 		return
 	}
 	a.creds.RecordAudit(au.ID, au.Email, c.ClientIP(), "passkey", "passkey_removed", true, "")
+	a.notifySecurityChange(au, noticePasskeyRemoved)
 	c.JSON(http.StatusOK, H{"ok": true})
 }
 
@@ -198,6 +208,7 @@ func (a *Authenticator) OAuthUnlink(c *reqCtx) {
 		return
 	}
 	a.creds.RecordAudit(au.ID, au.Email, c.ClientIP(), "oauth", "unlinked", true, provider)
+	a.notifySecurityChange(au, noticeProviderRemoved)
 	// Unlinked is disconnected: the provider no longer signs in to this account by email until the user
 	// reconnects it (OAuthConnect; see resolveSocialUserFor). The mark from an earlier disconnect is
 	// still there; a first one is written, and failing to write it is failing to disconnect.

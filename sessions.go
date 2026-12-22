@@ -167,54 +167,92 @@ func (a *Authenticator) SessionRevokeOthers(c *reqCtx) {
 		c.JSON(http.StatusNotImplemented, H{"error": "session management not available"})
 		return
 	}
+	// The apps the user connected act as them too: their grants end with the other sessions.
 	revoked, err := a.revokeOtherSessions(sc.Subject, sc.SID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, H{"error": "could not revoke sessions"})
-		return
-	}
+	err = errors.Join(err, a.endGrants(sc.Subject))
 	if a.creds != nil {
 		if u, uerr := a.creds.UserBySub(sc.Subject); uerr == nil {
 			a.cancelPendingEmailChange(u.ID)
 			a.accessEnded(u, "", AccessEndSignOutOthers)
 		}
 	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, H{"error": "could not end every other session — try again"})
+		return
+	}
 	c.JSON(http.StatusOK, H{"ok": true, "revoked": revoked})
 }
 
 // revokeOtherSessions revokes every recorded session of sub except keepSID (none without a
-// SessionStore), returning how many it revoked.
+// SessionStore), returning how many it revoked and an error when any of them may still be live.
 func (a *Authenticator) revokeOtherSessions(sub, keepSID string) (int, error) {
 	if a.sessions == nil {
 		return 0, nil
 	}
 	recs, err := a.sessions.ListSessionsForUser(sub)
 	if err != nil {
+		a.log().Error("authx: could not list a user's sessions to end them", "error", err)
 		return 0, err
 	}
 	revoked := 0
+	var errs error
 	for _, r := range recs {
 		if r.SID == keepSID {
 			continue
 		}
-		if a.sessions.RevokeSession(r.SID) == nil {
-			revoked++
+		if err := a.sessions.RevokeSession(r.SID); err != nil {
+			errs = errors.Join(errs, err)
+			continue
+		}
+		revoked++
+	}
+	if errs != nil {
+		a.log().Error("authx: could not end some of a user's sessions", "error", errs)
+	}
+	return revoked, errs
+}
+
+// revokeSessions ends every recorded session of sub (nothing without a SessionStore). It tries more
+// than once, and logs and returns the error when they may still be live: a caller that took an
+// account back must not report it done.
+func (a *Authenticator) revokeSessions(sub string) error {
+	if a.sessions == nil {
+		return nil
+	}
+	var err error
+	for _, wait := range []time.Duration{0, 50 * time.Millisecond, 200 * time.Millisecond} {
+		time.Sleep(wait)
+		if err = a.sessions.RevokeAllForUser(sub); err == nil {
+			return nil
 		}
 	}
-	return revoked, nil
+	a.log().Error("authx: could not end a user's sessions", "error", err)
+	return err
+}
+
+// endGrants ends every grant sub gave an OAuth client, when the credential store is also the OAuth
+// provider's (both reference stores are).
+func (a *Authenticator) endGrants(sub string) error {
+	os, ok := a.creds.(OAuthStore)
+	if !ok || sub == "" {
+		return nil
+	}
+	_, err := os.RevokeOAuthGrants(OAuthGrantFilter{Subject: sub}, time.Now().UTC())
+	if err != nil {
+		a.log().Error("authx: could not end a user's OAuth grants", "error", err)
+	}
+	return err
 }
 
 // endAllAccess ends everything that acts as u: its sessions, the grants it gave OAuth clients (when
 // the credential store is also the OAuth provider's, as both reference stores are), and a change of
 // address it has pending. For when an account is taken back — a password reset, an operator's reset
 // or sign-out — from whoever may hold a session or a refresh token of it. Then the host's
-// OnAccessEnded callback ends what the host keeps, for why.
-func (a *Authenticator) endAllAccess(u *AuthUser, why AccessEnd) {
-	if a.sessions != nil {
-		_ = a.sessions.RevokeAllForUser(u.Sub)
-	}
-	if os, ok := a.creds.(OAuthStore); ok {
-		_, _ = os.RevokeOAuthGrants(OAuthGrantFilter{Subject: u.Sub}, time.Now().UTC())
-	}
+// OnAccessEnded callback ends what the host keeps, for why. It does as much as it can, and returns an
+// error when a session or a grant may still be live.
+func (a *Authenticator) endAllAccess(u *AuthUser, why AccessEnd) error {
+	err := errors.Join(a.revokeSessions(u.Sub), a.endGrants(u.Sub))
 	a.cancelPendingEmailChange(u.ID)
 	a.accessEnded(u, "", why)
+	return err
 }

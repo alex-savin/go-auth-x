@@ -102,15 +102,20 @@ func (a *Authenticator) AccountDelete(c *reqCtx) {
 			}
 		}
 	}
+	// The other sessions end first: once the account is gone there is nobody left to retry it for.
+	if sc := a.sessionOf(c); sc != nil {
+		if _, err := a.revokeOtherSessions(au.Sub, sc.SID); err != nil {
+			c.JSON(http.StatusInternalServerError, H{"error": "could not delete your account"})
+			return
+		}
+	}
 	// Record before the delete so DeleteUser can anonymize this row too (keeps the event, drops PII).
 	a.creds.RecordAudit(au.ID, au.Email, c.ClientIP(), "account", "self_delete", true, "")
 	if err := a.creds.DeleteUser(au.ID); err != nil {
 		c.JSON(http.StatusInternalServerError, H{"error": "could not delete your account"})
 		return
 	}
-	if a.sessions != nil {
-		_ = a.sessions.RevokeAllForUser(au.Sub)
-	}
+	_ = a.revokeSessions(au.Sub) // this one too (logged when it fails; its cookie is cleared below)
 	a.accessEnded(au, "", AccessEndDeleted)
 	a.clearCookie(c, sessionCookie)
 	a.clearCookie(c, csrfCookie)
@@ -220,7 +225,8 @@ func (a *Authenticator) EmailChangeConfirm(c *reqCtx) {
 	signedIn := false
 	if sc := a.sessionOf(c); sc != nil && sc.ImpersonatedBy == "" {
 		if u, uerr := a.creds.UserBySub(sc.Subject); uerr == nil {
-			signedIn = u.ID == claim.UserID
+			blocked, _ := u.loginBlocked()
+			signedIn = u.ID == claim.UserID && !blocked
 		}
 	}
 	if !signedIn {
@@ -249,6 +255,8 @@ func (a *Authenticator) EmailChangeConfirm(c *reqCtx) {
 // its other sessions — since whoever it is taken back from may have a change of address pending.
 func (a *Authenticator) cancelPendingEmailChange(userID string) {
 	if tr, ok := a.creds.(TokenRevoker); ok && userID != "" {
-		_ = tr.DeleteTokens(purposeChangeEmail, userID)
+		if err := tr.DeleteTokens(purposeChangeEmail, userID); err != nil {
+			a.log().Error("authx: could not cancel a pending email change", "error", err)
+		}
 	}
 }

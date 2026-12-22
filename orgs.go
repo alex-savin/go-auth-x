@@ -195,6 +195,10 @@ func (a *Authenticator) liveOrgMember(sc *SessionClaims) (*AuthUser, string, err
 	if err != nil {
 		return nil, "", err
 	}
+	// Without a SessionStore a ban or disable doesn't end the cookie: it must still not pass.
+	if blocked, _ := u.loginBlocked(); blocked {
+		return nil, "", ErrUserBlocked
+	}
 	role, err := a.orgs.OrgRole(sc.Org, u.ID)
 	return u, role, err
 }
@@ -235,7 +239,7 @@ func (a *Authenticator) RequireOrgHTTP(roles ...string) func(http.Handler) http.
 			}
 			role, err := a.liveOrgRole(sc)
 			switch {
-			case errors.Is(err, ErrNotOrgMember), errors.Is(err, ErrNoOrg), errors.Is(err, ErrNoUser):
+			case errors.Is(err, ErrNotOrgMember), errors.Is(err, ErrNoOrg), errors.Is(err, ErrNoUser), errors.Is(err, ErrUserBlocked):
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden: not a member of this organization"})
 				return
 			case err != nil:

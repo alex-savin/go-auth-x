@@ -344,6 +344,7 @@ func (a *Authenticator) resolveSocialUserFor(provider, subject, email, name, con
 			if err := a.creds.LinkOAuth(u.ID, provider, subject, email); err != nil {
 				return nil, err
 			}
+			a.notifySecurityChange(u, noticeProviderAdded)
 			return u, nil
 		}
 		// An unverified account a provisioning source made (SCIM, an org's SCIM, LDAP) that its user
@@ -372,7 +373,9 @@ func (a *Authenticator) resolveSocialUserFor(provider, subject, email, name, con
 		if rerr != nil {
 			return nil, rerr
 		}
-		_ = a.creds.LinkOAuth(nu.ID, provider, subject, email)
+		if err := a.creds.LinkOAuth(nu.ID, provider, subject, email); err != nil {
+			return nil, err
+		}
 		a.accessEnded(u, "", AccessEndTakeover) // the squatter's account, as it was
 		return nu, nil
 	} else if !errors.Is(err, ErrNoUser) {
@@ -382,10 +385,15 @@ func (a *Authenticator) resolveSocialUserFor(provider, subject, email, name, con
 	if err != nil {
 		return nil, err
 	}
+	// The provider verified the address. A signup for it may have found the account just created and
+	// given it a password: nobody proved that one, so it doesn't stay.
+	if err := a.verifyDroppingPassword(u.ID); err != nil {
+		return nil, err
+	}
+	u.EmailVerified = true
 	if err := a.creds.LinkOAuth(u.ID, provider, subject, email); err != nil {
 		return nil, err
 	}
-	_ = a.creds.SetEmailVerified(u.ID, true) // the provider verified the address
 	return u, nil
 }
 
@@ -431,7 +439,7 @@ func (a *Authenticator) facebookIdentity(ctx context.Context, oc *oauth2.Config,
 		Name  string `json:"name"`
 		Email string `json:"email"`
 	}
-	url := "https://graph.facebook.com/v19.0/me?fields=id,name,email&appsecret_proof=" + proof
+	url := "https://graph.facebook.com/v25.0/me?fields=id,name,email&appsecret_proof=" + proof
 	if err = getJSONPlain(ctx, client, url, &me); err != nil {
 		return "", "", "", errors.New("could not read your Facebook profile")
 	}

@@ -267,7 +267,9 @@ func (a *Authenticator) Logout(c *reqCtx) {
 	// If server-side session tracking is on, revoke this session's record too (belt-and-suspenders
 	// with clearing the cookie — so a copy of the cookie can't be replayed after logout).
 	if sid != "" && a.sessions != nil {
-		_ = a.sessions.RevokeSession(sid)
+		if err := a.sessions.RevokeSession(sid); err != nil {
+			a.log().Error("authx: could not end a session at sign-out", "error", err)
+		}
 	}
 	a.clearCookie(c, sessionCookie)
 	a.clearCookie(c, csrfCookie)

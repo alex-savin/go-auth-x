@@ -29,6 +29,9 @@ func (a *Authenticator) adminCreateUser(c *reqCtx) {
 		return
 	}
 	email := normEmail(body.Email)
+	if a.ownerEmailShielded(c, email) {
+		return
+	}
 	if body.Password != "" {
 		if msg := a.passwordPolicyError(c.Request.Context(), body.Password, email); msg != "" {
 			c.JSON(http.StatusBadRequest, H{"error": msg})
@@ -100,8 +103,13 @@ func (a *Authenticator) adminSetPassword(c *reqCtx) {
 	}
 	// An operator resets a password to take an account back: as with the user's own reset, what was
 	// signed in to it ends.
-	a.endAllAccess(u, AccessEndAdminPassword)
+	eerr := a.endAllAccess(u, AccessEndAdminPassword)
 	a.creds.RecordAudit(id, u.Email, c.ClientIP(), "admin", "set_password", true, a.adminActor(c))
+	a.notifySecurityChange(u, noticePasswordByAdmin)
+	if eerr != nil {
+		a.adminFail(c, http.StatusInternalServerError, "the password is set, but the user's sessions could not all be ended — try again", eerr)
+		return
+	}
 	c.JSON(http.StatusOK, H{"ok": true})
 }
 
@@ -120,17 +128,27 @@ func (a *Authenticator) adminDeleteUser(c *reqCtx) {
 		return
 	}
 	u, uerr := a.dir.UserByID(id)
-	if uerr == nil && a.ownerShielded(c, u) {
+	if uerr != nil && !errors.Is(uerr, ErrNoUser) { // can't tell whose account this is: not deleted
+		a.adminFail(c, http.StatusInternalServerError, "could not delete user", uerr)
 		return
+	}
+	if uerr == nil {
+		if a.ownerShielded(c, u) {
+			return
+		}
+		// First: once the account is gone, a retry can't tell whose sessions to end.
+		if err := a.revokeSessions(u.Sub); err != nil {
+			a.adminFail(c, http.StatusInternalServerError, "could not delete user: their sessions could not be ended", err)
+			return
+		}
 	}
 	if err := a.creds.DeleteUser(id); err != nil {
 		a.adminFail(c, http.StatusInternalServerError, "could not delete user", err)
 		return
 	}
-	if a.sessions != nil && uerr == nil {
-		_ = a.sessions.RevokeAllForUser(u.Sub)
-	}
-	if uerr != nil {
+	if uerr == nil {
+		_ = a.revokeSessions(u.Sub) // one signed in since (logged when it fails)
+	} else {
 		u = nil
 	}
 	a.accessEnded(u, id, AccessEndDeleted)
@@ -196,11 +214,13 @@ func (a *Authenticator) adminSetBan(c *reqCtx) {
 		}
 		a.creds.RecordAudit(id, email, c.ClientIP(), "admin", event, true, strings.TrimSpace(a.adminActor(c)+" "+strings.TrimSpace(body.Reason)))
 	}
-	if body.Banned && a.sessions != nil && u != nil {
-		_ = a.sessions.RevokeAllForUser(u.Sub)
-	}
 	if body.Banned {
+		err := a.revokeSessions(target.Sub)
 		a.accessEnded(u, id, AccessEndBanned)
+		if err != nil {
+			a.adminFail(c, http.StatusInternalServerError, "the user is banned, but their sessions could not be ended — try again", err)
+			return
+		}
 	}
 	c.JSON(http.StatusOK, H{"ok": true, "banned": body.Banned})
 }
@@ -280,7 +300,9 @@ func (a *Authenticator) StopImpersonating(c *reqCtx) {
 		return
 	}
 	if sc.SID != "" && a.sessions != nil {
-		_ = a.sessions.RevokeSession(sc.SID)
+		if err := a.sessions.RevokeSession(sc.SID); err != nil {
+			a.log().Error("authx: could not end an impersonation session", "error", err)
+		}
 	}
 	if a.creds != nil { // record the end of the impersonation for a complete accountability trail
 		a.creds.RecordAudit("", sc.Email, c.ClientIP(), "admin", "impersonate_stop", true, sc.ImpersonatedBy)
@@ -334,15 +356,19 @@ func (a *Authenticator) adminRevokeUserSessions(c *reqCtx) {
 		c.JSON(http.StatusNotFound, H{"error": "no such user"})
 		return
 	}
-	if err := a.sessions.RevokeAllForUser(u.Sub); err != nil {
-		a.adminFail(c, http.StatusInternalServerError, "could not revoke sessions", err)
+	if a.ownerShielded(c, u) {
 		return
 	}
 	if a.creds != nil {
-		a.endAllAccess(u, AccessEndAdminSignOut) // the user's OAuth grants and pending change of address too
-		a.creds.RecordAudit(id, u.Email, c.ClientIP(), "admin", "revoke_sessions", true, a.adminActor(c))
+		err = a.endAllAccess(u, AccessEndAdminSignOut) // the user's OAuth grants and pending change of address too
+		a.creds.RecordAudit(id, u.Email, c.ClientIP(), "admin", "revoke_sessions", err == nil, a.adminActor(c))
 	} else {
+		err = a.revokeSessions(u.Sub)
 		a.accessEnded(u, "", AccessEndAdminSignOut)
+	}
+	if err != nil {
+		a.adminFail(c, http.StatusInternalServerError, "could not revoke sessions", err)
+		return
 	}
 	c.JSON(http.StatusOK, H{"ok": true})
 }

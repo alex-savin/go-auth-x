@@ -131,6 +131,7 @@ func (a *Authenticator) TOTPConfirm(c *reqCtx) {
 		return
 	}
 	a.creds.RecordAudit(au.ID, au.Email, c.ClientIP(), "2fa", "totp_enabled", true, "")
+	a.notifySecurityChange(au, noticeTOTPEnabled)
 	c.JSON(http.StatusOK, H{"ok": true, "recoveryCodes": codes})
 }
 
@@ -164,6 +165,7 @@ func (a *Authenticator) TOTPDisable(c *reqCtx) {
 		return
 	}
 	a.creds.RecordAudit(au.ID, au.Email, c.ClientIP(), "2fa", "totp_disabled", true, "")
+	a.notifySecurityChange(au, noticeTOTPDisabled)
 	c.JSON(http.StatusOK, H{"ok": true})
 }
 

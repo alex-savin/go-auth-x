@@ -32,6 +32,7 @@ type ctxKey int
 
 const (
 	resourcesKey ctxKey = iota // the request's checked resource indicators ([]string)
+	browserKey                 // the browser that opened /authorize (string, see Provider.browser)
 	clientKey                  // the client's rate-limit key (string), set by Handler
 )
 
@@ -51,7 +52,7 @@ func (s *storage) CreateAuthRequest(ctx context.Context, ar *oidc.AuthRequest, _
 		scopes = append(scopes, oidc.ScopeOfflineAccess)
 	}
 	r := &authx.OAuthAuthRequest{
-		ID:                  randomID(24),
+		ID:                  s.p.requestID(ctx),
 		ClientID:            ar.ClientID,
 		RedirectURI:         ar.RedirectURI,
 		State:               ar.State,
