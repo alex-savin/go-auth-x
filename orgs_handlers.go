@@ -30,10 +30,18 @@ func (a *Authenticator) orgActor(c *reqCtx) (*SessionClaims, *AuthUser, bool) {
 	return sc, u, true
 }
 
-// remintWithOrg re-issues the session cookie with a new active org, preserving every other claim
-// AND the remaining lifetime (a switch must not extend the session). The SID is kept, so the
-// server-side session record — and any revocation of it — still applies.
+// remintWithOrg re-issues the session cookie with a new active org.
 func (a *Authenticator) remintWithOrg(c *reqCtx, sc *SessionClaims, orgID, orgRole string) error {
+	base := *sc
+	base.Org = orgID
+	base.OrgRole = orgRole
+	return a.remint(c, &base)
+}
+
+// remint re-issues the session cookie with changed claims, preserving the subject AND the remaining
+// lifetime (a switch must not extend the session). The SID is kept, so the server-side session
+// record — and any revocation of it — still applies.
+func (a *Authenticator) remint(c *reqCtx, sc *SessionClaims) error {
 	if sc.ExpiresAt == nil {
 		return errors.New("session has no expiry")
 	}
@@ -41,10 +49,7 @@ func (a *Authenticator) remintWithOrg(c *reqCtx, sc *SessionClaims, orgID, orgRo
 	if ttl <= 0 {
 		return errors.New("session expired")
 	}
-	base := *sc
-	base.Org = orgID
-	base.OrgRole = orgRole
-	session, err := mintSessionWith(a.cfg.SessionSecret, base, sc.Subject, time.Now(), ttl)
+	session, err := mintSessionWith(a.cfg.SessionSecret, *sc, sc.Subject, time.Now(), ttl)
 	if err != nil {
 		return err
 	}

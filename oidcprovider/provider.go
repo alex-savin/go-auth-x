@@ -108,6 +108,12 @@ type Config struct {
 	// UnusedClientTTL is how long a dynamically registered client that issued no token is kept
 	// (default 30 days).
 	UnusedClientTTL time.Duration
+	// MaxUnusedClients bounds how many dynamically registered clients that never got a token are kept
+	// at once (default 10000; negative: no bound), so that registering from many addresses can't fill
+	// the store. At the bound the ones older than an hour are removed; if that isn't enough,
+	// registration answers 503. Clients in use don't count. The Store must implement
+	// authx.OAuthUnusedClients (both reference stores do).
+	MaxUnusedClients int
 
 	// KeyRotation is how long a key signs ID tokens before a new one replaces it (default 90 days;
 	// negative: never). The replaced key stays published for KeyGrace, then is deleted.
@@ -191,6 +197,9 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 	}
 	if cfg.UnusedClientTTL <= 0 {
 		cfg.UnusedClientTTL = 30 * 24 * time.Hour
+	}
+	if cfg.MaxUnusedClients == 0 {
+		cfg.MaxUnusedClients = 10_000
 	}
 	if cfg.KeyRotation == 0 {
 		cfg.KeyRotation = 90 * 24 * time.Hour

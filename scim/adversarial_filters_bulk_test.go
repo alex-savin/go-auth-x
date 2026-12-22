@@ -9,13 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // adversarialHarness spins the SCIM server over a memory store with a bearer check.
 func adversarialHarness(t *testing.T) func(method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	dir := memory.New()
+	dir := teststore.New(t)
 	srv := NewServer(dir, func(tok string) bool { return tok == "secret" })
 	h := http.StripPrefix("/scim/v2", srv.Handler())
 	return func(method, path, body string) *httptest.ResponseRecorder {
@@ -49,7 +49,7 @@ func TestAdversarialSCIMFiltersBulk(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/scim/v2/Users", nil)
 		req.Header.Set("Authorization", "Bearer WRONG")
 		w := httptest.NewRecorder()
-		dir := memory.New()
+		dir := teststore.New(t)
 		srv := NewServer(dir, func(tok string) bool { return tok == "secret" })
 		http.StripPrefix("/scim/v2", srv.Handler()).ServeHTTP(w, req)
 		if w.Code != http.StatusUnauthorized {

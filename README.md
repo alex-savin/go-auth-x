@@ -296,7 +296,8 @@ provider activates when its client id + secret are present.
 | `COOKIE_HOST_PREFIX` | `HostCookies` | Send every cookie under a `__Host-` name (`__Host-sweep_session`, `__Host-sweep_csrf`, …), always `Secure`, so a sibling subdomain can't plant one. Needs an https `APP_URL`. Off by default: turning it on signs everyone out once, and the SPA reads the CSRF cookie under its new name (`csrfCookie` in `GET /auth/config`). |
 | `LOGOUT_POST_ONLY` | `DisableGetLogout` | Turn off `GET /auth/logout`, leaving `POST /auth/logout` (with the CSRF token): a GET lets any page sign a user out. |
 | `PASSKEY_ACCOUNT_STEPUP` | `PasskeyAccountStepUp` | Make a user whose only sign-in method is passkeys step up with one before adding a sign-in method, changing the email address or deleting the account (`GET /auth/config` → `reauth.passkeyForAccount`). Off by default: the SPA must answer `403 reauth_required` with a passkey step-up. |
-| `SECURITY_NOTICES_OFF` | `DisableSecurityNotices` | Turn off the emails that tell a user their sign-in changed (a password set, changed or reset; a passkey or linked provider added or removed; two-factor turned on or off). They are sent, to a verified address, whenever a mailer is configured. |
+| `SESSION_STRICT` | `StrictSessions` | Refuse sessions that can't be checked because the store fails (after one retry). Off by default: during an outage sessions go on, including ones that were signed out. |
+| `SECURITY_NOTICES_OFF` | `DisableSecurityNotices` | Turn off the emails that tell a user their sign-in changed (a password set, changed or reset; a passkey or linked provider added or removed; two-factor turned on or off) or that many wrong codes were entered. They are sent, to a verified address, whenever a mailer is configured. |
 | `OIDC_ISSUER` | `Issuer` | Enables the OIDC client (with `OIDC_CLIENT_ID`). |
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | `ClientID` / `ClientSecret` | Confidential OIDC client. |
 | `OIDC_REDIRECT_URL` | `RedirectURL` | e.g. `https://app.example.com/auth/callback`. |
@@ -347,7 +348,8 @@ fixed config.
 the email verified). Same machinery powers email verification and password reset. All tokens are 256-bit,
 **sha256-at-rest**, **single-use** (atomic redemption), per-purpose TTL, with always-200 anti-enumeration,
 and sign in only the account they were mailed for. `POST /auth/email-otp/send` + `/verify` do the same
-with a 6-digit code instead of a link (attempt-capped, throttled per address). The post-login `next`
+with a 6-digit code instead of a link (attempt-capped, throttled per address). After 30 wrong codes
+for an address in a day its new codes have 8 digits, so let the input take both; nobody is locked out. The post-login `next`
 is kept to a local path.
 
 ### OIDC
@@ -441,7 +443,7 @@ Mounted under `/auth` by `Handler()`:
 | POST | `/auth/password/reset/request` · `/auth/password/reset/confirm` | password reset | public |
 | POST | `/auth/email/request` | request a magic-link | public |
 | GET | `/auth/email/login` · `/auth/email/verify` | redeem magic-link / verify email | token |
-| POST | `/auth/email-otp/send` · `/auth/email-otp/verify` | request / redeem a 6-digit sign-in code | public |
+| POST | `/auth/email-otp/send` · `/auth/email-otp/verify` | request / redeem a sign-in code (6 digits; 8 under guessing) | public |
 | GET | `/auth/email/change` | confirm a new email (change-email flow) | token + the account's session |
 | POST | `/auth/webauthn/login/begin` · `/auth/webauthn/login/finish` | passkey sign-in (discoverable / QR) | public |
 | POST | `/auth/webauthn/register/begin` · `/auth/webauthn/register/finish` | enroll a passkey | session |
@@ -481,10 +483,11 @@ device-list/revoke features; everything else works statelessly. Step-up-gated ac
   email until the user reconnects it with `POST /auth/api/identities/{provider}/connect`.
 - **Impersonation** — an operator's impersonation session can read, switch the active org and end
   itself; every other state-changing `/auth` endpoint answers `403`.
-- **Without a `SessionStore`** sessions are stateless: signing out, a password reset, a ban and
-  deleting the account clear or refuse cookies from then on, but **do not end a cookie someone already
-  holds** — it works until it expires (12 h, or 30 d with remember-me). Wire one for anything that
-  needs revocation.
+- **Without a `SessionStore`** sessions are stateless. Disabling, banning or deleting a user, and a
+  new password (set, changed or reset), still end them: the account is read on every request. But
+  **signing out does not end a copy of the cookie** — it works until it expires (12 h, or 30 d with
+  remember-me) — and users can't list or sign out devices. A warning says so at start-up. Wire one
+  for anything that needs revocation.
 
 **The gate's fixed paths.** `GateHTTP` always lets through `/auth/*`, `/_next/*`, `/api/health` and
 `/favicon.ico`, whatever `Config.PublicPath` says — don't serve anything private under them. With no
@@ -730,7 +733,8 @@ g, err := p.VerifyFor(ctx, bearer, "https://app.example.com/mcp") // g.Subject, 
   straight back fails the request with `login_required`. ID tokens carry the real sign-in time as
   `auth_time` (the session's new `auth_time` claim, kept across re-mints such as an org switch).
 - **Registration** is limited per address (IPv6 by /64). A dynamic client that is never used is
-  removed after `UnusedClientTTL`.
+  removed after `UnusedClientTTL`, and at most `MaxUnusedClients` (default 10,000) are kept: past
+  that the ones over an hour old go first, then registration answers `503`.
 - **No consent screen** (`ConsentURL` nil) approves only clients the app registered itself
   (`RegisterClient`); a self-registered client is refused, and `New` refuses a nil `ConsentURL`
   together with `Registration` or `ClientMetadataDocuments`.
@@ -763,7 +767,7 @@ g, err := p.VerifyFor(ctx, bearer, "https://app.example.com/mcp") // g.Subject, 
 
 go-auth-x ships two reference stores; both implement `CredentialStore` **and** `DirectoryStore` (plus
 the optional `TwoFactorStore`, `SessionStore`, `OrgStore`, `OAuthStore`, and the `OrgDirectoryStore` /
-`BatchGroupStore` / `SignupStore` / `TokenRevoker` upgrades):
+`BatchGroupStore` / `SignupStore` / `TokenRevoker` / `FailureCounter` / `OAuthUnusedClients` upgrades):
 
 - **`gormstore`** — Postgres/SQLite via GORM. `New(db)` migrates self-contained `authx_*` tables
   (so it won't collide with yours) and adds a unique-email index. Ships the **safe verified-email
@@ -791,7 +795,8 @@ their tests show each one:
   or group (the next account created with that id would inherit it).
 - **`SignupStore`** makes the signup password write and the mailbox proof atomic across replicas
   (without it the `Authenticator` serializes them within one process); **`TokenRevoker`** lets a
-  password reset cancel a pending email change.
+  password reset cancel a pending email change; **`FailureCounter`** bounds guessing at six-digit
+  codes over a day (without it only the short rate limits do).
 
 **Entity IDs are opaque `string`s.** `AuthUser.ID`, `Group.ID`, `APIKeyInfo.ID`, and every id
 parameter are opaque — `authx` never parses one or does arithmetic on it, it only hands it back to
@@ -829,8 +834,12 @@ delete); `""` is the reserved "no user" sentinel.
   The default trusts every private-range peer; where clients can reach the app from one without
   passing your proxy, set `TRUSTED_PROXIES` to the proxy itself, or they choose their own IP (and
   per-IP limit, and audit-log address).
+- **Six-digit codes** — besides the rate limits, wrong ones are counted per account over a day, in the
+  store: after 10 the user is emailed, after 30 an authenticator code is no longer accepted (a
+  recovery code or a passkey still is) and emailed sign-in codes get two digits longer.
 - **Fails closed** — a store error during sign-in ends the sign-in; it is never read as "no such
-  user" or "no second factor". Taking an account back (a reset, a ban, a sign-out) answers 500, not
+  user" or "no second factor". One exception, on purpose: a session that can't be checked goes on,
+  so a brief outage doesn't sign everyone out (`SESSION_STRICT` refuses it). Taking an account back (a reset, a ban, a sign-out) answers 500, not
   success, when its sessions or OAuth grants could not all be ended.
 - **Reporting a vulnerability** — see [SECURITY.md](./SECURITY.md).
 
@@ -870,7 +879,8 @@ for what the default trusts.
 ## Testing
 
 ```bash
-go test ./...
+go test ./...                   # on the in-memory store
+go test -tags gormstore ./...   # the same tests on gormstore (SQLite)
 ```
 
 Covers every sign-in method end to end over HTTP, the **account-linking matrix**, the stores'

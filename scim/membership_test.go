@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // flakyDir hides the store's BatchGroupStore (forcing the per-member fallback) and fails
@@ -29,7 +29,7 @@ func (d flakyDir) AddUserToGroup(userID, groupID string) error {
 
 // countingDir records which membership-add path the server took.
 type countingDir struct {
-	*memory.Store
+	*teststore.Store
 	single, batch int
 }
 
@@ -67,7 +67,7 @@ func newMembershipServer(dir authx.DirectoryStore, logs *bytes.Buffer) func(meth
 // TestGroupMembership_FallbackIsBestEffort is the regression for a group sync over a store without
 // BatchGroupStore: one failing member must not drop the members after it, and the failure is logged.
 func TestGroupMembership_FallbackIsBestEffort(t *testing.T) {
-	mem := memory.New()
+	mem := teststore.New(t)
 	u1, _ := mem.CreateLocalUser("u1@x.com", "U1")
 	u2, _ := mem.CreateLocalUser("u2@x.com", "U2")
 	u3, _ := mem.CreateLocalUser("u3@x.com", "U3")
@@ -119,7 +119,7 @@ func TestGroupMembership_FallbackIsBestEffort(t *testing.T) {
 // TestGroupMembership_UsesBatchStore pins that a BatchGroupStore gets ONE call per membership change
 // instead of one per member (the N+1 on large group syncs).
 func TestGroupMembership_UsesBatchStore(t *testing.T) {
-	dir := &countingDir{Store: memory.New()}
+	dir := &countingDir{Store: teststore.New(t)}
 	var ids []string
 	for _, e := range []string{"a@x.com", "b@x.com", "c@x.com"} {
 		u, _ := dir.CreateLocalUser(e, "")

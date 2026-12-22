@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Without a `SessionStore`, a session ends with the account.** The cookie of a user who was disabled,
+  banned or deleted, or whose password was set, changed or reset, kept passing `GateHTTP` until it
+  expired (up to 30 days). The account is now read on every request that carries such a session.
+  Sessions from before the upgrade end on a disable, ban or deletion, but not on a new password.
+- **Guessing at six-digit codes is bounded over a day**, counted in the store on every replica. The
+  rate limits alone allowed close to a thousand tries a day. After 10 wrong codes the user is emailed.
+  After 30 in 24 hours, an authenticator code answers `429` until older ones drop out, while recovery codes and
+  passkeys still work; emailed sign-in codes get 8 digits instead of 6, so nobody can be locked out by
+  someone else's wrong tries.
+- **A failing `SessionStore` no longer goes unnoticed.** A session that can't be checked is tried once
+  more, and the failure is logged (at most once a minute). `Config.StrictSessions`
+  (`SESSION_STRICT=true`) refuses such sessions; by default they go on, as before.
+- **`oidcprovider`: self-registered clients that never got a token are limited** to
+  `Config.MaxUnusedClients` (default 10,000), so registrations can't fill the store.
+- **SCIM: a list holds at most 200 resources**, the maximum already advertised.
+
+### Added
+
+- `FailureCounter` (`CredentialStore`) and `OAuthUnusedClients` (`OAuthStore`), optional upgrades that
+  both reference stores implement. A custom store without them keeps the previous behavior.
+- A warning at start-up when no `SessionStore` is set.
+- CI: `gosec`, fuzz tests of the SCIM parsers and the post-login redirect, and the whole test suite on
+  the GORM store as well as the in-memory one (`go test -tags gormstore ./...`).
+
+### Changed
+
+- **Behavior:** without a `SessionStore`, a request with a session reads the account (two small
+  queries), and changing the password signs out the user's other sessions.
+- **Behavior:** an emailed sign-in code can have 8 digits: a form that takes exactly 6 must allow it.
+- **Behavior:** a SCIM client that lists without `count`, or asks for more than 200, gets 200 and must
+  page with `startIndex` (`totalResults` says how many there are).
+- Wrong emailed codes and wrong codes when turning two-factor off are recorded in the audit log, and so
+  count toward the password login's lockout. A wrong code at `/auth/reauth` is recorded under `2fa`.
+- Dependencies: `zitadel/oidc` v3.55.1, `golang.org/x/crypto` v0.61.0.
+
 ## [0.19.0] — 2026-12-21
 
 Security fixes from a third review. **Upgrade promptly** if Microsoft Entra provisions your users over

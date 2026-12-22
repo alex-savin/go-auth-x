@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
-func newTestServer() (http.Handler, func(method, path, body string) *httptest.ResponseRecorder) {
-	dir := memory.New()
+func newTestServer(t *testing.T) (http.Handler, func(method, path, body string) *httptest.ResponseRecorder) {
+	dir := teststore.New(t)
 	srv := NewServer(dir, func(tok string) bool { return tok == "secret" })
 	h := http.StripPrefix("/scim/v2", srv.Handler())
 	do := func(method, path, body string) *httptest.ResponseRecorder {
@@ -28,7 +28,7 @@ func newTestServer() (http.Handler, func(method, path, body string) *httptest.Re
 // TestCreateUserActiveDefaultsTrue pins H6: a create payload that OMITS "active" must NOT disable the
 // new account (RFC 7644 default is true).
 func TestCreateUserActiveDefaultsTrue(t *testing.T) {
-	_, do := newTestServer()
+	_, do := newTestServer(t)
 	w := do(http.MethodPost, "/scim/v2/Users", `{"userName":"noactive@x.com"}`) // no "active" field
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", w.Code, w.Body.String())
@@ -49,7 +49,7 @@ func TestCreateUserActiveDefaultsTrue(t *testing.T) {
 
 // TestCreateGroupDuplicateConflict pins #64: a duplicate displayName is 409 uniqueness.
 func TestCreateGroupDuplicateConflict(t *testing.T) {
-	_, do := newTestServer()
+	_, do := newTestServer(t)
 	if w := do(http.MethodPost, "/scim/v2/Groups", `{"displayName":"eng"}`); w.Code != http.StatusCreated {
 		t.Fatalf("first create: %d %s", w.Code, w.Body.String())
 	}
@@ -62,7 +62,7 @@ func TestCreateGroupDuplicateConflict(t *testing.T) {
 // TestPatchGroupReplaceAndValuePathRemove pins M4: replace sets the whole membership; a valuePath
 // remove drops a single member.
 func TestPatchGroupReplaceAndValuePathRemove(t *testing.T) {
-	_, do := newTestServer()
+	_, do := newTestServer(t)
 	for _, e := range []string{"a@x.com", "b@x.com", "c@x.com"} {
 		do(http.MethodPost, "/scim/v2/Users", `{"userName":"`+e+`","active":true}`)
 	}
@@ -99,7 +99,7 @@ func TestPatchGroupReplaceAndValuePathRemove(t *testing.T) {
 
 // TestFilterDepthLimited pins M3: a pathologically nested filter is rejected, not a stack overflow.
 func TestFilterDepthLimited(t *testing.T) {
-	_, do := newTestServer()
+	_, do := newTestServer(t)
 	deep := strings.Repeat("(", 500) + `userName eq "x"` + strings.Repeat(")", 500)
 	w := do(http.MethodGet, "/scim/v2/Users?filter="+url.QueryEscape(deep), "")
 	if w.Code != http.StatusBadRequest {

@@ -20,12 +20,12 @@ import (
 	"time"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 	"golang.org/x/crypto/bcrypt"
 )
 
 // failRecord wraps the memory store but fails RecordSession, to prove a lost record fails the login.
-type failRecord struct{ *memory.Store }
+type failRecord struct{ *teststore.Store }
 
 func (failRecord) RecordSession(authx.SessionRecord) error {
 	return errors.New("simulated store write failure")
@@ -72,15 +72,15 @@ func (m *capMailer) waitFor(t *testing.T, needle string) capMsg {
 
 // --- harness ---
 
-func newTestAuth(t *testing.T) (*authx.Authenticator, *memory.Store, *capMailer) {
+func newTestAuth(t *testing.T) (*authx.Authenticator, *teststore.Store, *capMailer) {
 	t.Helper()
 	return newTestAuthWith(t, nil)
 }
 
 // newTestAuthWith is newTestAuth with its Config changed by mod first (when not nil).
-func newTestAuthWith(t *testing.T, mod func(*authx.Config)) (*authx.Authenticator, *memory.Store, *capMailer) {
+func newTestAuthWith(t *testing.T, mod func(*authx.Config)) (*authx.Authenticator, *teststore.Store, *capMailer) {
 	t.Helper()
-	store := memory.New()
+	store := teststore.New(t)
 	mailer := &capMailer{}
 	cfg := authx.Config{
 		SessionSecret: []byte(testSecret),
@@ -105,7 +105,7 @@ func newTestAuthWith(t *testing.T, mod func(*authx.Config)) (*authx.Authenticato
 	return a, store, mailer
 }
 
-func seedUser(t *testing.T, s *memory.Store, email, pw string, verified bool) *authx.AuthUser {
+func seedUser(t *testing.T, s *teststore.Store, email, pw string, verified bool) *authx.AuthUser {
 	t.Helper()
 	u, err := s.CreateLocalUser(email, "Name")
 	if err != nil {

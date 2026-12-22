@@ -26,15 +26,17 @@ type SessionRecord struct {
 // signed-cookie default. Wire it with SetSessionStore to enable sign-out-everywhere, per-device
 // list/revoke, and ban-revokes-all. Sessions minted before a store is configured carry no SID and are
 // simply not tracked (they remain valid until they expire) — enable the store from the start for full
-// coverage. It mirrors the pluggable RateLimiter seam: nil = today's pure-stateless behavior.
+// coverage. It mirrors the pluggable RateLimiter seam: nil = stateless cookies, where the account is
+// read on every request instead, so that disabling or deleting a user, or a new password, still ends them.
 type SessionStore interface {
 	// RecordSession persists a freshly minted session (best-effort; a failure must not block login).
 	RecordSession(rec SessionRecord) error
 	// IsRevoked reports whether the session with this SID must be rejected. It returns true for an
 	// explicitly-revoked session AND for an UNKNOWN sid: because RecordSession runs at mint and rows are
 	// only ever tombstoned (never deleted), a missing record means a lost write, and honoring it would
-	// leave an un-revocable session. Return (false, err) on a genuine store error so the caller can fail
-	// open (a transient outage must not mass-logout). Only sessions with a non-empty SID are checked.
+	// leave an un-revocable session. Return an error on a genuine store failure: the check is retried
+	// once, then Config.StrictSessions decides (by default the session goes on, so that a transient
+	// outage doesn't sign everyone out). Only sessions with a non-empty SID are checked.
 	IsRevoked(sid string) (bool, error)
 	RevokeSession(sid string) error
 	RevokeAllForUser(subject string) error
@@ -70,17 +72,6 @@ func (a *Authenticator) recordSession(r *http.Request, sid, subject, userID stri
 		UserAgent: truncate(r.UserAgent(), 400), IP: a.clientIP(r),
 		CreatedAt: now, ExpiresAt: now.Add(ttl),
 	})
-}
-
-// sessionRevoked reports whether a parsed session has been revoked server-side. Allowed (false) when
-// no store is configured, the cookie predates the store (no SID), or the store errors (fail-open on a
-// transient store fault, to avoid mass logout on a blip).
-func (a *Authenticator) sessionRevoked(sc *SessionClaims) bool {
-	if a.sessions == nil || sc == nil || sc.SID == "" {
-		return false
-	}
-	revoked, err := a.sessions.IsRevoked(sc.SID)
-	return err == nil && revoked
 }
 
 func truncate(s string, n int) string {

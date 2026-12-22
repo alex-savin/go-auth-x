@@ -270,35 +270,37 @@ func listEnvelope[T any](resources []T, totalResults, startIndex int) map[string
 	}
 }
 
+// maxResults is the most resources one list response holds, as advertised in /ServiceProviderConfig.
+// totalResults still tells the client how many there are, and startIndex gets it the next page.
+const maxResults = 200
+
 // parsePaging reads SCIM startIndex/count (RFC 7644 §3.4.2.4). startIndex is 1-based (min 1,
-// default 1). An absent count → -1 (return all remaining); a present count is clamped to ≥0
-// (count=0 is a valid "how many match?" query that returns totalResults with an empty page).
+// default 1). An absent or unreadable count means maxResults, which is also the most a client gets
+// (the RFC lets a server return fewer than asked); a negative one means 0 (count=0 is a valid "how
+// many match?" query that returns totalResults with an empty page).
 func parsePaging(startIndexRaw, countRaw string) (startIndex, count int) {
 	startIndex = 1
 	if n, err := strconv.Atoi(startIndexRaw); err == nil && n > 1 {
 		startIndex = n
 	}
-	count = -1
+	count = maxResults
 	if countRaw != "" {
 		if n, err := strconv.Atoi(countRaw); err == nil {
-			if n < 0 {
-				n = 0
-			}
-			count = n
+			count = min(max(n, 0), maxResults)
 		}
 	}
 	return
 }
 
 // paginate applies startIndex/count to a filtered+sorted slice, returning the page and the
-// effective 1-based start index. count < 0 returns all remaining from startIndex.
+// effective 1-based start index.
 func paginate[T any](all []T, startIndex, count int) ([]T, int) {
 	if startIndex < 1 {
 		startIndex = 1
 	}
 	lo := min(startIndex-1, len(all))
 	rest := all[lo:]
-	if count < 0 || count > len(rest) {
+	if count > len(rest) {
 		return rest, startIndex
 	}
 	return rest[:count], startIndex
@@ -1017,7 +1019,7 @@ func (s *Server) serviceProviderConfig(w http.ResponseWriter, _ *http.Request) {
 		"schemas":               []string{"urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"},
 		"patch":                 map[string]bool{"supported": true},
 		"bulk":                  map[string]any{"supported": true, "maxOperations": maxBulkOperations, "maxPayloadSize": 1048576},
-		"filter":                map[string]any{"supported": true, "maxResults": 200},
+		"filter":                map[string]any{"supported": true, "maxResults": maxResults},
 		"changePassword":        map[string]bool{"supported": false},
 		"sort":                  map[string]bool{"supported": true},
 		"etag":                  map[string]bool{"supported": true},

@@ -14,7 +14,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 const ownerMail = "owner@example.com"
@@ -85,7 +85,7 @@ func TestAPIKeyMintsNoGroupItLacks(t *testing.T) {
 
 // flakySessions fails to revoke while down.
 type flakySessions struct {
-	*memory.Store
+	*teststore.Store
 	down atomic.Bool
 }
 
@@ -297,7 +297,7 @@ func TestSecurityNotices(t *testing.T) {
 
 // racingSignup has a signup for the address land right after an account is created there, or right
 // after a password is set: the moments between a mailbox proof's writes.
-type racingSignup struct{ *memory.Store }
+type racingSignup struct{ *teststore.Store }
 
 func (r racingSignup) signup(userID string) {
 	_, _ = r.Store.SetPasswordHashIfUnverified(userID, "attacker", "bcrypt")

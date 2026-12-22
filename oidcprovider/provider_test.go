@@ -19,8 +19,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	authx "github.com/alex-savin/go-auth-x"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 	"github.com/alex-savin/go-auth-x/oidcprovider"
-	"github.com/alex-savin/go-auth-x/store/memory"
 )
 
 const redirect = "http://127.0.0.1:9999/cb"
@@ -30,7 +30,7 @@ type harness struct {
 	srv   *httptest.Server
 	p     *oidcprovider.Provider
 	cfg   oidcprovider.Config // p's configuration, for a second replica
-	store *memory.Store
+	store *teststore.Store
 	user  *authx.AuthUser
 	web   *http.Client // a browser: cookies, no redirects followed
 }
@@ -38,7 +38,7 @@ type harness struct {
 // setup serves an Authenticator and a provider; opts adjust the provider's configuration.
 func setup(t *testing.T, opts ...func(*oidcprovider.Config)) *harness {
 	t.Helper()
-	h := &harness{t: t, store: memory.New()}
+	h := &harness{t: t, store: teststore.New(t)}
 	mux := http.NewServeMux()
 	h.srv = httptest.NewServer(mux)
 	t.Cleanup(h.srv.Close)

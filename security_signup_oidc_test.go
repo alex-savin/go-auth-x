@@ -16,7 +16,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 const squatterPW = "squatter-chosen-pw-77"
@@ -207,7 +207,7 @@ func (p *fakeIdP) socialSignIn(t *testing.T, c *client, name string, claims jwt.
 // provider account would walk straight back in); the user reconnects it while signed in.
 func TestUnlinkedProviderStaysDisconnected(t *testing.T) {
 	idp := newFakeIdP(t)
-	store := memory.New()
+	store := teststore.New(t)
 	a, err := authx.New(context.Background(), authx.Config{
 		SessionSecret: []byte(testSecret), AppURL: "https://app.example.com",
 		SocialOIDC: []authx.SocialOIDCProvider{{Name: "gitlab", Issuer: idp.srv.URL, ClientID: "app-client", ClientSecret: "s"}},
@@ -292,7 +292,7 @@ type atomicMidSignupStore struct {
 func TestSignupInFlightDuringMailboxProofSetsNoPassword(t *testing.T) {
 	for _, kind := range []string{"store with atomic signup writes", "store without them"} {
 		t.Run(kind, func(t *testing.T) {
-			base := memory.New()
+			base := teststore.New(t)
 			mid := &midSignupStore{CredentialStore: base}
 			var creds authx.CredentialStore = mid
 			if kind == "store with atomic signup writes" {

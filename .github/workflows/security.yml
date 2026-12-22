@@ -6,6 +6,9 @@
 #     .zap/rules.tsv (FAIL for weak cookies, missing protective headers, injection, XSS). Reports are
 #     uploaded as workflow artifacts instead of opened as issues. (Artifacts of a public repository are
 #     readable by any signed-in GitHub user — but anyone can run the same scan against the demo.)
+#   fuzz — the parsers of what outsiders send (SCIM filters and PATCH forms, the post-login redirect):
+#     half a minute each on every change, five minutes each weekly and on demand. A failing input is
+#     printed in the log; add it as a seed with the fix.
 name: security
 
 on:
@@ -33,6 +36,26 @@ jobs:
           go-version: stable
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+
+  fuzz:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { pkg: ., target: FuzzSanitizeNext }
+          - { pkg: ./scim, target: FuzzFilter }
+          - { pkg: ./scim, target: FuzzPatchActive }
+          - { pkg: ./scim, target: FuzzMemberPath }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: stable
+      - name: Fuzz
+        env:
+          FUZZTIME: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '5m' || '30s' }}
+        run: go test -run '^$' -fuzz '^${{ matrix.target }}$' -fuzztime "$FUZZTIME" ${{ matrix.pkg }}
 
   zap:
     runs-on: ubuntu-latest

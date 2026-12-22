@@ -14,14 +14,14 @@ import (
 	"testing"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // racyOrgs pauses one SetOrgMember (made under the org lock) until a second request has read the
 // paused target's role — the interleaving "a demotion holds the lock while the demoted owner's own
 // request is in flight".
 type racyOrgs struct {
-	*memory.Store
+	*teststore.Store
 	target       string
 	armed, read  chan struct{}
 	release      chan struct{}
@@ -125,7 +125,7 @@ func TestInviteRefusedAfterInviterLosesRole(t *testing.T) {
 	}
 }
 
-func mustUser(t *testing.T, s *memory.Store, email string) string {
+func mustUser(t *testing.T, s *teststore.Store, email string) string {
 	t.Helper()
 	u, err := s.UserByEmail(email)
 	if err != nil {

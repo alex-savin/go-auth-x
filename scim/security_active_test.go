@@ -35,7 +35,7 @@ func TestPatchActiveForms(t *testing.T) {
 		"refused as a whole":   {`{"op":"replace","path":"active","value":false},{"op":"replace","path":"active","value":"no"}`, 400, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, do := newTestServer()
+			_, do := newTestServer(t)
 			var u struct{ ID string }
 			_ = json.Unmarshal(do(http.MethodPost, "/scim/v2/Users", `{"userName":"leaver@x.com","active":true}`).Body.Bytes(), &u)
 			if w := do(http.MethodPatch, "/scim/v2/Users/"+u.ID, `{"Operations":[`+c.op+`]}`); w.Code != c.code {

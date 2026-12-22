@@ -9,12 +9,12 @@ import (
 	"testing"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // Regression tests for the 2026-11 security audit: /Bulk nesting (H1) and malformed operations (L10).
 func TestBulkRefusesNestingAndMalformedOps(t *testing.T) {
-	dir := memory.New()
+	dir := teststore.New(t)
 	h := NewServer(dir, func(tok string) bool { return tok == "secret" }).Handler()
 	do := func(body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/Bulk", strings.NewReader(body))
@@ -91,7 +91,7 @@ const deactivate = `{"Operations":[{"op":"replace","path":"active","value":false
 // and the leaver keeps a working account: PATCH (what Entra and Okta send) and a create with
 // active=false answered 200/201 when the store write failed.
 func TestFailedDeprovisionIsNotAcknowledged(t *testing.T) {
-	mem := memory.New()
+	mem := teststore.New(t)
 	dir := &failingDir{DirectoryStore: mem}
 	do := scimServer(dir)
 	u, _ := mem.UpsertExternalUser("scim:leaver", "leaver@x.com", "Leaver", true)
@@ -138,7 +138,7 @@ func (r *readFailsAfterFirst) UserByID(id string) (*authx.AuthUser, error) {
 // key could disable the owner's local account, and a replace that left `active` out re-enabled an
 // account an operator had disabled.
 func TestSCIMActivatesOnlyAccountsItProvisioned(t *testing.T) {
-	mem := memory.New()
+	mem := teststore.New(t)
 	do := scimServer(mem)
 	local, _ := mem.CreateLocalUser("owner@example.com", "Owner")
 	_ = mem.SetEmailVerified(local.ID, true)
@@ -189,7 +189,7 @@ func TestSCIMActivatesOnlyAccountsItProvisioned(t *testing.T) {
 // A create is a create: a userName that already has an account is a conflict, even when its email
 // has changed since — the upsert would re-point the existing account, past If-Match.
 func TestCreateWithAnExistingUserNameIsAConflict(t *testing.T) {
-	mem := memory.New()
+	mem := teststore.New(t)
 	do := scimServer(mem)
 	w := do("POST", "/Users", `{"userName":"jdoe","emails":[{"value":"jdoe@corp.com"}]}`)
 	id := decode(t, w)["id"].(string)
@@ -204,7 +204,7 @@ func TestCreateWithAnExistingUserNameIsAConflict(t *testing.T) {
 // A group PATCH this server can't apply is refused, not answered 200, and a member filter is read
 // exactly: `members[value ne "1"]` removed user 1 (the first quoted string was taken as the id).
 func TestGroupPatchAppliesExactlyWhatItUnderstands(t *testing.T) {
-	mem := memory.New()
+	mem := teststore.New(t)
 	do := scimServer(mem)
 	var ids []string
 	for _, n := range []string{"a@x.com", "b@x.com"} {
@@ -237,7 +237,7 @@ func TestGroupPatchAppliesExactlyWhatItUnderstands(t *testing.T) {
 // A member removal the store failed to make fails the request: answered 200 it is never retried, and
 // the user keeps what the group gates.
 func TestFailedMemberRemovalIsNotAcknowledged(t *testing.T) {
-	mem := memory.New()
+	mem := teststore.New(t)
 	dir := &failingDir{DirectoryStore: mem}
 	do := scimServer(dir)
 	uid := decode(t, do("POST", "/Users", `{"userName":"a@x.com"}`))["id"].(string)
@@ -256,7 +256,7 @@ func TestFailedMemberRemovalIsNotAcknowledged(t *testing.T) {
 
 // The mount takes a Bearer token, and never hands its validator an empty one.
 func TestAuthNeedsANonEmptyBearerToken(t *testing.T) {
-	h := NewServer(memory.New(), func(tok string) bool { return tok == "" || tok == "Basic abc" }).Handler() // a validator that would accept them
+	h := NewServer(teststore.New(t), func(tok string) bool { return tok == "" || tok == "Basic abc" }).Handler() // a validator that would accept them
 	for _, auth := range []string{"", "Bearer ", "Bearer    ", "Basic abc"} {
 		r := httptest.NewRequest("GET", "/Users", nil)
 		if auth != "" {

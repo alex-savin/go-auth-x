@@ -45,7 +45,7 @@ var csrfExempt = map[string]bool{
 // Not HttpOnly: the SPA must read it to echo it in the X-CSRF-Token header. Single source of truth
 // for both issueCSRF (login) and ensureCSRFHTTP (the gate).
 func (a *Authenticator) writeCSRFCookie(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- readable by scripts on purpose, see above; Secure over https
 		Name: a.cookieName(csrfCookie), Value: randToken(), MaxAge: int(rememberTTL.Seconds()), Path: "/",
 		Secure: a.cookieSecureHTTP(r), HttpOnly: false, SameSite: http.SameSiteLaxMode,
 	})

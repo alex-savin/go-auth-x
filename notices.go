@@ -7,15 +7,17 @@ import "time"
 type securityNotice struct{ subject, what string }
 
 var (
-	noticePasswordChanged = securityNotice{"Your password was changed", "The password of your account was set or changed"}
-	noticePasswordReset   = securityNotice{"Your password was reset", "The password of your account was reset with an emailed link"}
-	noticePasswordByAdmin = securityNotice{"Your password was changed", "An administrator set a new password for your account"}
-	noticePasskeyAdded    = securityNotice{"A passkey was added", "A passkey that can sign in to your account was added"}
-	noticePasskeyRemoved  = securityNotice{"A passkey was removed", "A passkey was removed from your account"}
-	noticeTOTPEnabled     = securityNotice{"Two-factor was turned on", "Two-factor authentication was turned on for your account"}
-	noticeTOTPDisabled    = securityNotice{"Two-factor was turned off", "Two-factor authentication was turned off for your account"}
-	noticeProviderAdded   = securityNotice{"A sign-in provider was linked", "An outside sign-in provider was linked to your account and can now sign in to it"}
-	noticeProviderRemoved = securityNotice{"A sign-in provider was removed", "An outside sign-in provider was disconnected from your account"}
+	noticePasswordChanged  = securityNotice{"Your password was changed", "The password of your account was set or changed"}
+	noticePasswordReset    = securityNotice{"Your password was reset", "The password of your account was reset with an emailed link"}
+	noticePasswordByAdmin  = securityNotice{"Your password was changed", "An administrator set a new password for your account"}
+	noticePasskeyAdded     = securityNotice{"A passkey was added", "A passkey that can sign in to your account was added"}
+	noticePasskeyRemoved   = securityNotice{"A passkey was removed", "A passkey was removed from your account"}
+	noticeTOTPEnabled      = securityNotice{"Two-factor was turned on", "Two-factor authentication was turned on for your account"}
+	noticeTOTPDisabled     = securityNotice{"Two-factor was turned off", "Two-factor authentication was turned off for your account"}
+	noticeTwoFactorGuessed = securityNotice{"Wrong two-factor codes for your account", "Several wrong two-factor codes were entered for your account, by someone who had already passed the first step of signing in or was using a signed-in device, most recently"}
+	noticeEmailCodeGuessed = securityNotice{"Wrong sign-in codes for your account", "Several wrong emailed sign-in codes were entered for your account, most recently"}
+	noticeProviderAdded    = securityNotice{"A sign-in provider was linked", "An outside sign-in provider was linked to your account and can now sign in to it"}
+	noticeProviderRemoved  = securityNotice{"A sign-in provider was removed", "An outside sign-in provider was disconnected from your account"}
 )
 
 // notifySecurityChange emails u that their sign-in changed, so that a change they didn't make is

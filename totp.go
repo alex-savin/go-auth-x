@@ -3,7 +3,7 @@ package authx
 import (
 	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- HMAC-SHA1 is what authenticator apps implement (RFC 6238)
 	"crypto/subtle"
 	"encoding/base32"
 	"encoding/binary"
@@ -65,7 +65,7 @@ func totpValidate(secretB32, code string, t time.Time) (step uint64, ok bool) {
 	// Past-leaning window (current + previous step): tolerates clock drift/latency without accepting a
 	// FUTURE step. Accepting now+1 both widened the live window to ~90s and — since the replay guard
 	// records the matched step — locked out the legitimate code once wall-clock reached now+1.
-	now := uint64(t.Unix()) / totpPeriod
+	now := uint64(t.Unix()) / totpPeriod       // #nosec G115 -- the current time is not negative
 	for _, c := range []uint64{now, now - 1} { // now is ~5.8e7, so now-1 never underflows
 		if subtle.ConstantTimeCompare([]byte(hotp(secret, c)), []byte(code)) == 1 {
 			return c, true

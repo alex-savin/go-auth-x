@@ -22,7 +22,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 const (
@@ -52,7 +52,7 @@ func newSoftKey(t *testing.T) *softKey {
 }
 
 // register stores the key as one of the user's passkeys, with the counter it last reported.
-func (k *softKey) register(t *testing.T, s *memory.Store, userID string, signCount uint32) {
+func (k *softKey) register(t *testing.T, s *teststore.Store, userID string, signCount uint32) {
 	t.Helper()
 	point, err := k.priv.PublicKey.Bytes() // uncompressed: 0x04, then X and Y, 32 bytes each
 	if err != nil || len(point) != 65 {

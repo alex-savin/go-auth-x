@@ -90,3 +90,6 @@ func TestMeNoAuthConfigured(t *testing.T) {
 		t.Fatalf("unconfigured auth must report both flags false, got %v", body)
 	}
 }
+
+// UserBySub is the account behind the session these tests sign in with.
+func (nopCreds) UserBySub(sub string) (*AuthUser, error) { return &AuthUser{ID: "1", Sub: sub}, nil }

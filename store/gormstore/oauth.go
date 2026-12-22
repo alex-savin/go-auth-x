@@ -521,3 +521,19 @@ func (s *Store) DeleteExpiredOAuth(now, requestsBefore, clientsBefore time.Time)
 		return deleteClients(tx, stale)
 	})
 }
+
+// CountUnusedOAuthClients counts the dynamic clients never issued a token (authx.OAuthUnusedClients).
+func (s *Store) CountUnusedOAuthClients() (int, error) {
+	var n int64
+	err := s.db.Model(&OAuthClient{}).Where("dynamic = ? AND last_used_at IS NULL", true).Count(&n).Error
+	return int(n), err
+}
+
+// DeleteUnusedOAuthClients removes the dynamic clients never issued a token and registered before a
+// time (authx.OAuthUnusedClients).
+func (s *Store) DeleteUnusedOAuthClients(before time.Time) error {
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		return deleteClients(tx, tx.Model(&OAuthClient{}).Select("id").
+			Where("dynamic = ? AND last_used_at IS NULL AND created_at < ?", true, before.UTC()))
+	})
+}

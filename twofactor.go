@@ -156,9 +156,13 @@ func (a *Authenticator) completePendingLogin(c *reqCtx, pc *pendingClaims) error
 		orgID, orgRole = a.defaultOrgClaims(uid)
 	}
 	sid := a.newSessionID()
-	session, err := mintSessionWith(a.cfg.SessionSecret, SessionClaims{
+	claims := SessionClaims{
 		Email: pc.Email, Name: pc.Name, Groups: pc.Groups, DirGroups: pc.DirGroups, Role: pc.Role, SID: sid, Org: orgID, OrgRole: orgRole,
-	}, pc.Subject, time.Now(), ttl)
+	}
+	if err := a.markSession(&claims, uid); err != nil {
+		return err
+	}
+	session, err := mintSessionWith(a.cfg.SessionSecret, claims, pc.Subject, time.Now(), ttl)
 	if err != nil {
 		return err
 	}

@@ -73,7 +73,7 @@ func (a *Authenticator) sessionOf(c *reqCtx) *SessionClaims {
 
 // setCookie writes a hardened HttpOnly cookie.
 func (a *Authenticator) setCookie(c *reqCtx, name, value string, maxAge int) {
-	http.SetCookie(c.w, &http.Cookie{
+	http.SetCookie(c.w, &http.Cookie{ // #nosec G124 -- Secure whenever the app is served over https
 		Name: a.cookieName(name), Value: value, MaxAge: maxAge, Path: "/",
 		Secure: a.cookieSecureHTTP(c.Request), HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
@@ -81,7 +81,7 @@ func (a *Authenticator) setCookie(c *reqCtx, name, value string, maxAge int) {
 
 func (a *Authenticator) clearCookie(c *reqCtx, name string) {
 	// Secure as it was set: a browser takes a __Host- cookie's removal, like the cookie, only so.
-	http.SetCookie(c.w, &http.Cookie{
+	http.SetCookie(c.w, &http.Cookie{ // #nosec G124 -- Secure whenever the app is served over https
 		Name: a.cookieName(name), Value: "", MaxAge: -1, Path: "/",
 		Secure: a.cookieSecureHTTP(c.Request), HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})

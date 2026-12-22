@@ -56,6 +56,9 @@ type SessionClaims struct {
 	// DirGroups marks Groups as read from the DirectoryStore at sign-in (rather than asserted by the
 	// IdP): RequireGroupsHTTP re-reads them live, so removing a member takes effect at once.
 	DirGroups bool `json:"dg,omitempty"`
+	// AccountMark is set when no SessionStore is wired: a fingerprint of the account's password at
+	// sign-in. The session ends when it no longer matches (the password was set, changed or reset).
+	AccountMark string `json:"am,omitempty"`
 	jwt.RegisteredClaims
 }
 

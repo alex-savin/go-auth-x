@@ -144,7 +144,7 @@ func (s *Syncer) dial() (*ldap.Conn, error) {
 	if ldaps {
 		// For ldaps:// the TLS handshake happens in DialURL, so InsecureTLS/ServerName must be passed
 		// here — otherwise InsecureTLS is silently ignored and a self-signed dev cert fails.
-		opts = append(opts, ldap.DialWithTLSConfig(&tls.Config{ServerName: u.Hostname(), InsecureSkipVerify: s.cfg.InsecureTLS}))
+		opts = append(opts, ldap.DialWithTLSConfig(&tls.Config{ServerName: u.Hostname(), InsecureSkipVerify: s.cfg.InsecureTLS})) // #nosec G402 -- the operator's explicit InsecureTLS opt-in
 	}
 	conn, err := ldap.DialURL(s.cfg.URL, opts...)
 	if err != nil {
@@ -153,14 +153,14 @@ func (s *Syncer) dial() (*ldap.Conn, error) {
 	if s.cfg.StartTLS {
 		// ServerName is required for hostname verification (RFC 4513 §3.1.3); without it the secure
 		// default fails on real certs, pushing operators to disable verification (a MITM footgun).
-		if err := conn.StartTLS(&tls.Config{ServerName: u.Hostname(), InsecureSkipVerify: s.cfg.InsecureTLS}); err != nil {
-			conn.Close()
+		if err := conn.StartTLS(&tls.Config{ServerName: u.Hostname(), InsecureSkipVerify: s.cfg.InsecureTLS}); err != nil { // #nosec G402 -- the operator's explicit InsecureTLS opt-in
+			_ = conn.Close()
 			return nil, err
 		}
 	}
 	if s.cfg.BindDN != "" {
 		if err := conn.Bind(s.cfg.BindDN, s.cfg.BindPassword); err != nil {
-			conn.Close()
+			_ = conn.Close()
 			return nil, fmt.Errorf("ldap bind: %w", err)
 		}
 	}

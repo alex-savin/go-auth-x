@@ -69,6 +69,7 @@ type sessionRec struct {
 type audit struct {
 	userID    uint
 	email     string
+	method    string
 	success   bool
 	createdAt time.Time
 }
@@ -652,7 +653,7 @@ func (s *Store) RecordAudit(userID, email, ip, method, event string, success boo
 	defer s.mu.Unlock()
 	// userID "" (or any non-user id) records an unlinked audit row (key 0) — a failed login before
 	// the account is resolved, per the CredentialStore contract.
-	s.audits = append(s.audits, &audit{userID: parseUserID(userID), email: norm(email), success: success, createdAt: time.Now()})
+	s.audits = append(s.audits, &audit{userID: parseUserID(userID), email: norm(email), method: method, success: success, createdAt: time.Now()})
 }
 
 func (s *Store) RecentFailures(email string, since time.Time) (int, error) {
@@ -661,6 +662,28 @@ func (s *Store) RecentFailures(email string, since time.Time) (int, error) {
 	n := 0
 	for _, a := range s.audits {
 		if a.email == norm(email) && !a.success && !a.createdAt.Before(since) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// RecentMethodFailures counts failed attempts of one method since a time: a user's, or with no userID
+// an email address's (authx.FailureCounter).
+func (s *Store) RecentMethodFailures(userID, email, method string, since time.Time) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	uid := parseUserID(userID)
+	if userID != "" && uid == 0 {
+		return 0, nil
+	}
+	n := 0
+	for _, a := range s.audits {
+		who := a.email == norm(email)
+		if userID != "" {
+			who = a.userID == uid
+		}
+		if who && a.method == method && !a.success && !a.createdAt.Before(since) {
 			n++
 		}
 	}

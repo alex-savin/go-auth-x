@@ -156,7 +156,11 @@ func (a *Authenticator) TOTPDisable(c *reqCtx) {
 		c.JSON(http.StatusBadRequest, H{"error": "two-factor auth is not enabled"})
 		return
 	}
-	if !a.verifySecondFactor(au.ID, info, body.Code) {
+	switch a.checkSecondFactor(c, au, info, body.Code, "disable") {
+	case secondFactorCapped:
+		c.tooMany(secondFactorCappedMsg)
+		return
+	case secondFactorWrong:
 		c.JSON(http.StatusForbidden, H{"error": "a valid code is required to disable 2fa"})
 		return
 	}
@@ -211,8 +215,11 @@ func (a *Authenticator) TwoFactorVerify(c *reqCtx) {
 		c.JSON(http.StatusBadRequest, H{"error": "two-factor auth is not enabled"})
 		return
 	}
-	if !a.verifySecondFactor(u.ID, info, body.Code) {
-		a.creds.RecordAudit(u.ID, u.Email, c.ClientIP(), "2fa", "verify", false, "bad_code")
+	switch a.checkSecondFactor(c, u, info, body.Code, "verify") {
+	case secondFactorCapped:
+		c.tooMany(secondFactorCappedMsg)
+		return
+	case secondFactorWrong:
 		c.JSON(http.StatusUnauthorized, H{"error": "that code is not valid"})
 		return
 	}

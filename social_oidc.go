@@ -156,7 +156,7 @@ func (a *Authenticator) enableDiscord() {
 	}
 	a.discordOAuth = &oauth2.Config{
 		ClientID: a.cfg.DiscordClientID, ClientSecret: a.cfg.DiscordClientSecret,
-		Endpoint: oauth2.Endpoint{
+		Endpoint: oauth2.Endpoint{ // #nosec G101 -- public endpoint URLs, no secret
 			AuthURL:  "https://discord.com/api/oauth2/authorize",
 			TokenURL: "https://discord.com/api/oauth2/token",
 		},

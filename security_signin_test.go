@@ -16,13 +16,13 @@ import (
 	"time"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // failingStore is a memory store whose reads of a user by subject, of TOTP, or of the failure
 // history can be made to fail, as a database does under load or during a failover.
 type failingStore struct {
-	*memory.Store
+	*teststore.Store
 	failSub, failTOTP, failHistory atomic.Bool
 }
 
@@ -51,7 +51,7 @@ func (f *failingStore) RecentFailures(email string, since time.Time) (int, error
 
 func newFailingAuth(t *testing.T) (*authx.Authenticator, *failingStore) {
 	t.Helper()
-	fs := &failingStore{Store: memory.New()}
+	fs := &failingStore{Store: teststore.New(t)}
 	a, err := authx.New(context.Background(), authx.Config{
 		SessionSecret: []byte(testSecret), AppURL: "https://app.example.com", OwnerEmail: "owner@example.com",
 	})
@@ -140,7 +140,7 @@ func TestPostLoginRedirectStaysLocal(t *testing.T) {
 // account is taken back. Someone with a stolen password could ask for the change, wait out the
 // owner's password reset, and then open the link mailed to them with no session at all.
 func TestPendingEmailChangeDiesWithTheAccountsRecovery(t *testing.T) {
-	request := func(t *testing.T) (*authx.Authenticator, *memory.Store, *capMailer, *client, string) {
+	request := func(t *testing.T) (*authx.Authenticator, *teststore.Store, *capMailer, *client, string) {
 		a, s, m := newTestAuth(t)
 		seedUser(t, s, "victim@x.com", "phished-password-1", true)
 		thief := newClient(t, a)
@@ -151,7 +151,7 @@ func TestPendingEmailChangeDiesWithTheAccountsRecovery(t *testing.T) {
 		}
 		return a, s, m, thief, tokenRe.FindStringSubmatch(m.waitFor(t, "/auth/email/change").text)[1]
 	}
-	moved := func(s *memory.Store) bool {
+	moved := func(s *teststore.Store) bool {
 		_, err := s.UserByEmail("thief@evil.example")
 		return err == nil
 	}

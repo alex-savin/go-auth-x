@@ -51,8 +51,12 @@ type Config struct {
 	PasskeyAccountStepUp bool
 	// DisableSecurityNotices (SECURITY_NOTICES_OFF=true) turns off the emails that tell a user their
 	// sign-in changed: a password set, changed or reset, a passkey or linked provider added or
-	// removed, two-factor turned on or off. Set it when the app sends its own.
+	// removed, two-factor turned on or off, or many wrong sign-in codes entered. Set it when the app sends its own.
 	DisableSecurityNotices bool
+	// StrictSessions (SESSION_STRICT=true) refuses a session that can't be checked because the store
+	// fails (after one retry): users are signed out for as long as the outage lasts. By default such a
+	// session goes on, so during an outage one that was signed out or whose user was banned works again.
+	StrictSessions bool
 	// TrustedOrigins is an optional allow-list of exact origins (scheme://host[:port]) accepted on
 	// state-changing requests as defense-in-depth ON TOP OF the double-submit CSRF token. AppURL's
 	// origin is always allowed. Empty (and an absent Origin/Referer) fails open — the token remains
@@ -154,6 +158,7 @@ func ConfigFromEnv() Config {
 		DisableGetLogout:       os.Getenv("LOGOUT_POST_ONLY") == "true",
 		PasskeyAccountStepUp:   os.Getenv("PASSKEY_ACCOUNT_STEPUP") == "true",
 		DisableSecurityNotices: os.Getenv("SECURITY_NOTICES_OFF") == "true",
+		StrictSessions:         os.Getenv("SESSION_STRICT") == "true",
 		TrustedOrigins:         splitCSV(os.Getenv("TRUSTED_ORIGINS")),
 		AppURL:                 strings.TrimRight(os.Getenv("APP_URL"), "/"),
 		OwnerEmail:             strings.ToLower(strings.TrimSpace(os.Getenv("OWNER_EMAIL"))),

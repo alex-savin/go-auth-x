@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	authx "github.com/alex-savin/go-auth-x"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 	"github.com/alex-savin/go-auth-x/scim"
-	"github.com/alex-savin/go-auth-x/store/memory"
 )
 
 // A customer's SCIM never makes an address verified, can't re-point a mailbox-proven account's email,
@@ -77,7 +77,7 @@ func TestAdminOwnerIsTheLiveVerifiedAccount(t *testing.T) {
 // The owner check doesn't Unicode-fold: "opſ@…" (U+017F, which folds to "s" but is a different
 // address and a different account) is not the owner "ops@…".
 func TestAdminOwnerCheckDoesNotFold(t *testing.T) {
-	store := memory.New()
+	store := teststore.New(t)
 	a, err := authx.New(context.Background(), authx.Config{
 		SessionSecret: []byte(testSecret), AppURL: "https://app.example.com", OwnerEmail: "ops@example.com",
 	})
@@ -172,7 +172,7 @@ func TestResetLinkRefusedAfterEmailChange(t *testing.T) {
 }
 
 // globalSCIM mounts the global SCIM server behind a key that has only the scim scope.
-func globalSCIM(t *testing.T, a *authx.Authenticator, s *memory.Store) (http.Handler, string) {
+func globalSCIM(t *testing.T, a *authx.Authenticator, s *teststore.Store) (http.Handler, string) {
 	t.Helper()
 	raw := "axk_scim_only"
 	h := sha256.Sum256([]byte(raw))

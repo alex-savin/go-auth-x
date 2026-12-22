@@ -137,10 +137,18 @@ func (a *Authenticator) ReAuth(c *reqCtx) {
 
 	// A code, when sent, is what is checked: it is the stronger proof, and the step-up records which
 	// factor made it (adding a sign-in method to a TOTP account takes the code — factorChangeAllowed).
-	ok, factor := false, ""
+	ok, factor, recorded := false, "", false
 	if body.Code != "" && a.twoFactor != nil {
 		if info, ierr := a.twoFactor.TOTP(au.ID); ierr == nil && info != nil && info.Enabled {
-			ok, factor = a.verifySecondFactor(au.ID, info, body.Code), stepUpCode
+			switch a.checkSecondFactor(c, au, info, body.Code, "reauth") {
+			case secondFactorCapped:
+				c.tooMany(secondFactorCappedMsg)
+				return
+			case secondFactorOK:
+				ok, factor = true, stepUpCode
+			case secondFactorWrong:
+				recorded = true
+			}
 		}
 	}
 	if !ok && body.Password != "" {
@@ -149,7 +157,9 @@ func (a *Authenticator) ReAuth(c *reqCtx) {
 		}
 	}
 	if !ok {
-		a.creds.RecordAudit(au.ID, au.Email, c.ClientIP(), "reauth", "reauth", false, "")
+		if !recorded || body.Password != "" {
+			a.creds.RecordAudit(au.ID, au.Email, c.ClientIP(), "reauth", "reauth", false, "")
+		}
 		c.JSON(http.StatusForbidden, H{"error": "re-authentication failed"})
 		return
 	}

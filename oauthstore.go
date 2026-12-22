@@ -166,6 +166,16 @@ type OAuthStore interface {
 	DeleteExpiredOAuth(now, requestsBefore, clientsBefore time.Time) error
 }
 
+// OAuthUnusedClients is an optional OAuthStore upgrade (both reference stores implement it). Anyone
+// may register a dynamic client where that is on; the provider uses this to bound how many that never
+// got a token are kept (oidcprovider.Config.MaxUnusedClients).
+type OAuthUnusedClients interface {
+	// CountUnusedOAuthClients counts the dynamic clients that were never issued a token.
+	CountUnusedOAuthClients() (int, error)
+	// DeleteUnusedOAuthClients removes those of them registered before a time.
+	DeleteUnusedOAuthClients(before time.Time) error
+}
+
 // OAuthGrantFilter selects grants for RevokeOAuthGrants.
 type OAuthGrantFilter struct {
 	ID       string

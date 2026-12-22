@@ -164,7 +164,7 @@ func appleNameFromUser(userJSON string) string {
 // setFlowCookieCrossSite stores the login flow cookie with SameSite=None (+Secure) so it survives
 // Apple's cross-site form_post callback. Secure is forced — Apple requires an HTTPS redirect.
 func (a *Authenticator) setFlowCookieCrossSite(c *reqCtx, value string) {
-	http.SetCookie(c.w, &http.Cookie{
+	http.SetCookie(c.w, &http.Cookie{ // #nosec G124 -- SameSite=None: Apple posts the callback cross-site
 		Name: a.cookieName(flowCookie), Value: value, MaxAge: int(flowTTL / time.Second), Path: "/",
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteNoneMode,
 	})

@@ -3,7 +3,7 @@ package authx
 import (
 	"bufio"
 	"context"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- the Have I Been Pwned range API is keyed by SHA-1
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
@@ -67,7 +67,7 @@ func NewHIBPBreachChecker() *hibpChecker {
 }
 
 func (h *hibpChecker) Pwned(ctx context.Context, password string) (bool, error) {
-	sum := sha1.Sum([]byte(password))
+	sum := sha1.Sum([]byte(password)) // #nosec G401 -- as above: a lookup key, not a stored hash
 	full := strings.ToUpper(hex.EncodeToString(sum[:]))
 	prefix, suffix := full[:5], full[5:]
 

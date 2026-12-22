@@ -15,12 +15,12 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
-func newSocialAuth(t *testing.T, idp *fakeIdP, providers ...string) (*authx.Authenticator, *memory.Store) {
+func newSocialAuth(t *testing.T, idp *fakeIdP, providers ...string) (*authx.Authenticator, *teststore.Store) {
 	t.Helper()
-	store := memory.New()
+	store := teststore.New(t)
 	var ps []authx.SocialOIDCProvider
 	for _, p := range providers {
 		ps = append(ps, authx.SocialOIDCProvider{Name: p, Issuer: idp.srv.URL, ClientID: "app-client", ClientSecret: "s"})
@@ -112,7 +112,7 @@ func TestEmailKeysDontFoldUnicodeIntoASCII(t *testing.T) {
 		if authx.NormalizeEmail(lookalike) == plain {
 			t.Fatalf("%q is keyed as %q", lookalike, plain)
 		}
-		s := memory.New()
+		s := teststore.New(t)
 		u, _ := s.CreateLocalUser(plain, "Real")
 		if got, err := s.UserByEmail(lookalike); err == nil && got.ID == u.ID {
 			t.Fatalf("the store finds %q's account under %q", plain, lookalike)
@@ -123,7 +123,7 @@ func TestEmailKeysDontFoldUnicodeIntoASCII(t *testing.T) {
 // Without a SessionStore a ban doesn't end a cookie; the banned user's cookie still drives no
 // self-service call.
 func TestBlockedUsersCookieDrivesNoAccountCall(t *testing.T) {
-	s := memory.New()
+	s := teststore.New(t)
 	a, err := authx.New(context.Background(), authx.Config{SessionSecret: []byte(testSecret), AppURL: "https://app.example.com"})
 	if err != nil {
 		t.Fatal(err)

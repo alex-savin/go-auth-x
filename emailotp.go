@@ -39,7 +39,8 @@ func newNumericCode(digits int) (string, error) {
 	return fmt.Sprintf("%0*d", digits, n), nil
 }
 
-// EmailOTPSend (POST /auth/email-otp/send) emails a 6-digit sign-in code. Always 200 (anti-enumeration);
+// EmailOTPSend (POST /auth/email-otp/send) emails a sign-in code of 6 digits, or 8 while many wrong
+// ones are being entered for the address (emailCodeLength). Always 200 (anti-enumeration);
 // the lookup + send happen off the request path so timing doesn't reveal whether the account exists.
 func (a *Authenticator) EmailOTPSend(c *reqCtx) {
 	var body struct{ Email string }
@@ -59,7 +60,7 @@ func (a *Authenticator) EmailOTPSend(c *reqCtx) {
 		if blocked, _ := u.loginBlocked(); blocked {
 			return
 		}
-		code, gerr := newNumericCode(6)
+		code, gerr := newNumericCode(a.emailCodeLength(email))
 		if gerr != nil {
 			return
 		}
@@ -102,6 +103,7 @@ func (a *Authenticator) EmailOTPVerify(c *reqCtx) {
 	}
 	claim, err := a.creds.VerifyEmailOTP(purposeEmailOTP, email, otpHash(email, body.Code))
 	if err != nil {
+		a.emailCodeFailed(c, email)
 		c.JSON(http.StatusUnauthorized, H{"error": "that code is invalid or has expired"})
 		return
 	}
@@ -118,7 +120,7 @@ func (a *Authenticator) EmailOTPVerify(c *reqCtx) {
 		c.JSON(http.StatusInternalServerError, H{"error": "sign-in failed"})
 		return
 	}
-	a.creds.RecordAudit(u.ID, u.Email, c.ClientIP(), "email_otp", "login", true, "")
+	a.creds.RecordAudit(u.ID, u.Email, c.ClientIP(), auditEmailOTP, "login", true, "")
 	tfr, err := a.completeLogin(c, Identity{Subject: u.Sub, Email: u.Email, Name: u.Name, EmailVerified: true, Local: true}, body.Remember, nil)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, H{"error": "sign-in failed"})

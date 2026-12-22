@@ -18,7 +18,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // fakeIdP is an OIDC provider whose next id_token carries the claims a test sets.
@@ -71,9 +71,9 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 }
 
 // newOIDCTestAuth is newTestAuth with the primary OIDC client pointed at idp.
-func newOIDCTestAuth(t *testing.T, idp *fakeIdP, assumeVerified bool) (*authx.Authenticator, *memory.Store) {
+func newOIDCTestAuth(t *testing.T, idp *fakeIdP, assumeVerified bool) (*authx.Authenticator, *teststore.Store) {
 	t.Helper()
-	store := memory.New()
+	store := teststore.New(t)
 	a, err := authx.New(context.Background(), authx.Config{
 		SessionSecret: []byte(testSecret), AppURL: "https://app.example.com", OwnerEmail: "owner@example.com",
 		Issuer: idp.srv.URL, ClientID: "app-client", ClientSecret: "s", RedirectURL: "https://app.example.com/auth/callback",

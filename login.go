@@ -98,15 +98,19 @@ func (a *Authenticator) completeLoginWith(c *reqCtx, id Identity, remember bool,
 		orgID, orgRole = a.defaultOrgClaims(u.ID)
 	}
 	sid := a.newSessionID()
-	session, serr := mintSessionWith(a.cfg.SessionSecret, SessionClaims{
-		Email: id.Email, Name: id.Name, Groups: id.Groups, DirGroups: dirGroups, Role: role, IDToken: idToken, SID: sid, Org: orgID, OrgRole: orgRole,
-	}, id.Subject, time.Now(), ttl)
-	if serr != nil {
-		return false, serr
-	}
 	var uid string
 	if u != nil {
 		uid = u.ID
+	}
+	claims := SessionClaims{
+		Email: id.Email, Name: id.Name, Groups: id.Groups, DirGroups: dirGroups, Role: role, IDToken: idToken, SID: sid, Org: orgID, OrgRole: orgRole,
+	}
+	if merr := a.markSession(&claims, uid); merr != nil {
+		return false, merr
+	}
+	session, serr := mintSessionWith(a.cfg.SessionSecret, claims, id.Subject, time.Now(), ttl)
+	if serr != nil {
+		return false, serr
 	}
 	// Record BEFORE issuing the cookie so a lost RecordSession write fails the login cleanly instead of
 	// minting a session that IsRevoked would reject on its next request.
