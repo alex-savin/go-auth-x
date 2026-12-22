@@ -80,7 +80,8 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		}
 		r.Form.Set("scope", strings.Join(p.cfg.DefaultScopes, " "))
 	}
-	p.op.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), resourcesKey, res)))
+	ctx := context.WithValue(r.Context(), resourcesKey, res)
+	p.op.ServeHTTP(w, r.WithContext(context.WithValue(ctx, browserKey, p.browser(w, r))))
 }
 
 // login is where zitadel sends the browser with a new request: the user signs in (go-auth-x's own
@@ -98,6 +99,14 @@ func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
 			p.redirectError(w, r, req, "login_required", "")
 			return
 		}
+	}
+	// Only the browser that started the request goes on with it: anyone can start one and send its
+	// link to a signed-in user, whose approval would then connect the sender's client session.
+	if !p.sameBrowser(r, id) {
+		http.Error(w, "This sign-in request was started in another browser. Start again from the application.", http.StatusForbidden)
+		return
+	}
+	if sc == nil {
 		http.Redirect(w, r, p.cfg.LoginURL(p.prefix+"/login?id="+url.QueryEscape(id)), http.StatusFound)
 		return
 	}
@@ -172,7 +181,7 @@ func (p *Provider) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sc := p.cfg.Auth.SessionOf(r)
-	if sc == nil || sc.Subject != req.Subject || sc.ImpersonatedBy != "" {
+	if sc == nil || sc.Subject != req.Subject || sc.ImpersonatedBy != "" || !p.sameBrowser(r, req.ID) {
 		http.Error(w, "This sign-in request belongs to another session. Start again from the application.", http.StatusForbidden)
 		return
 	}

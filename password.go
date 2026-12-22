@@ -335,15 +335,33 @@ func (a *Authenticator) PasswordResetConfirm(c *reqCtx) {
 		return
 	}
 	hash, herr := hashPassword(body.Password)
-	if herr != nil || a.creds.SetPasswordHash(claim.UserID, hash, "bcrypt") != nil {
+	if herr != nil {
 		c.JSON(http.StatusInternalServerError, H{"error": "could not update password"})
 		return
 	}
-	_ = a.creds.SetEmailVerified(claim.UserID, true)
+	// The link proved the mailbox. Verify the address BEFORE setting the password: a signup in flight
+	// writes its password only while the address is unverified, so it can't land on top of this one.
+	if !u.EmailVerified {
+		if err := a.verifyDroppingPassword(claim.UserID); err != nil {
+			c.JSON(http.StatusInternalServerError, H{"error": "could not update password"})
+			return
+		}
+	}
+	if a.creds.SetPasswordHash(claim.UserID, hash, "bcrypt") != nil {
+		c.JSON(http.StatusInternalServerError, H{"error": "could not update password"})
+		return
+	}
+	u.EmailVerified = true
 	// A reset is how someone takes their account back: every session it had ends, whoever holds it,
 	// and so do the grants it gave OAuth clients and a change of address it has pending.
-	a.endAllAccess(u, AccessEndPasswordReset)
+	eerr := a.endAllAccess(u, AccessEndPasswordReset)
 	a.creds.RecordAudit(claim.UserID, claim.Email, c.ClientIP(), "password", "reset", true, "")
+	a.notifySecurityChange(u, noticePasswordReset)
+	if eerr != nil {
+		// Never "all done" while whoever the account is taken back from may still be signed in.
+		c.JSON(http.StatusInternalServerError, H{"error": "Your password has been updated, but devices that were signed in could not be signed out. Request a new reset link and try again."})
+		return
+	}
 	c.JSON(http.StatusOK, H{"ok": true, "message": "Your password has been updated. You can now sign in."})
 }
 

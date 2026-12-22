@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Security fixes from a third review. **Upgrade promptly** if Microsoft Entra provisions your users over
+SCIM, or if you hand out `admin` API keys.
+
+### Security
+
+- **SCIM: a PATCH that deactivates a user is applied in every form, or refused.** Microsoft Entra sends
+  `active` as the string `"False"` by default. That op was skipped and answered `200`, so the IdP took
+  the leaver for deprovisioned while their account stayed active. Strings in any case, the attribute's
+  URN and any case of its name are now read; a value that isn't a boolean, and removing `active`, are
+  `400 invalidValue`, with nothing of the request applied. **After upgrading, compare your active users
+  with the IdP's** (or restart its provisioning), for leavers it believes are gone.
+- **An `admin` API key can't become the owner, or sign them out.** With no account at `OWNER_EMAIL`, a
+  key could create one with a password of its choosing, already verified; with an unverified one it
+  could delete it first. Keys are now refused on that address whether or not an account has it, and on
+  `POST /auth/admin/users/{id}/sessions/revoke` for the owner.
+- **A failure to end sessions is reported.** A password reset or change, an operator's password, ban,
+  disable, delete or sign-out, and "sign out others" answered success even when the store failed to
+  revoke the sessions or OAuth grants. Revocation is now retried and logged, and the answer is `500`
+  with what was and wasn't done. A user is deleted only once their sessions have ended.
+- **Without a `SessionStore`, a disabled or banned user's cookie opens no organization**: `/auth/orgs`,
+  `/auth/org/*`, accepting an invite, `RequireOrgHTTP`, `RequireOrgGroupsHTTP`, and `RequireGroupsHTTP`
+  with directory groups. Nor does it confirm an email change.
+- **Passkey sign-in is throttled** per address (`/auth/webauthn/login/finish`), and a passkey as second
+  factor per address and account: each attempt stored a row, without a limit.
+- **`oidcprovider`: a request continues only in the browser that started it.** Someone could start one
+  and have a signed-in user approve it from a link (a known limitation since 0.14.0).
+- **A signup racing a mailbox proof leaves no password behind** on a new social account or on one whose
+  password is being reset, and a failure to verify or link the account ends the sign-in.
+- **An API key can't mint a key with a group it isn't in** (a `*` key can).
+
+### Added
+
+- **`gormstore.WithTOTPKey`**: encrypts TOTP secrets in the database, existing ones included, with
+  support for changing the key. Give it to every replica at once.
+- **Emails when a user's sign-in changes**: a password set, changed or reset, a passkey or linked
+  provider added or removed, two-factor turned on or off. `Config.DisableSecurityNotices`
+  (`SECURITY_NOTICES_OFF=true`) turns them off.
+- **`oidcprovider.Config.AllowOtherBrowser`**: lets a request started in one browser finish in another.
+
+### Changed
+
+- **Behavior:** changing the password and "sign out others" end the user's OAuth grants too: connected
+  apps ask again.
+- **Behavior:** `oidcprovider` sets a cookie at `/authorize` (`__Host-authx_oauth_browser`), and refuses
+  (`403`) a request opened in another browser. Requests waiting during the upgrade start again.
+- **Behavior:** the emails above are sent wherever a mailer is configured.
+- `gormstore.New` takes options (`New(db)` is unchanged), and expired tokens and email codes are removed
+  a day after they expire, as new ones are written. `memory` removes expired tokens.
+- Facebook sign-in calls Graph API v25.0; v19.0 has expired.
+
 ## [0.18.1] — 2026-12-20
 
 Sign in with Apple now gives the user's name. A fix: no new options, nothing to change for consumers.

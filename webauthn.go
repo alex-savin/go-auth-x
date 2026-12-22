@@ -285,6 +285,7 @@ func (a *Authenticator) WebauthnRegisterFinish(c *reqCtx) {
 		return
 	}
 	a.creds.RecordAudit(au.ID, au.Email, c.ClientIP(), "passkey", "passkey_added", true, "")
+	a.notifySecurityChange(au, noticePasskeyAdded)
 	c.JSON(http.StatusOK, H{"ok": true})
 }
 
@@ -315,6 +316,11 @@ func (a *Authenticator) WebauthnLoginBegin(c *reqCtx) {
 func (a *Authenticator) WebauthnLoginFinish(c *reqCtx) {
 	if a.wauthn == nil {
 		c.JSON(http.StatusNotImplemented, H{"error": "passkeys not available"})
+		return
+	}
+	// Anyone can start a ceremony, and each finish stores its spent challenge: bounded per address.
+	if a.ipLimiter != nil && !a.ipLimiter.Allow("passkey:"+c.rateIP()) {
+		c.tooMany("too many attempts — wait and try again")
 		return
 	}
 	sd, err := a.getWauthnFlow(c)

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -128,7 +129,16 @@ func (LoginAudit) TableName() string { return "authx_login_audit" }
 // --- store ---
 
 // Store implements authx.CredentialStore over GORM.
-type Store struct{ db *gorm.DB }
+type Store struct {
+	db   *gorm.DB
+	totp totpKeys // seal the TOTP secrets (WithTOTPKey); none stores them as they are
+
+	purgeMu  sync.Mutex
+	purgedAt time.Time // when expired tokens were last removed (see purgeExpired)
+}
+
+// Option configures New.
+type Option func(*Store) error
 
 // compile-time proof the GORM store satisfies the interface.
 var _ authx.CredentialStore = (*Store)(nil)
@@ -136,7 +146,13 @@ var _ authx.CredentialStore = (*Store)(nil)
 // New migrates the authx tables and returns a Store. It also enforces one user per email
 // (defense in depth for account-linking safety); New fails closed if the target DB already
 // holds duplicate emails.
-func New(db *gorm.DB) (*Store, error) {
+func New(db *gorm.DB, opts ...Option) (*Store, error) {
+	s := &Store{db: db}
+	for _, o := range opts {
+		if err := o(s); err != nil {
+			return nil, err
+		}
+	}
 	if err := db.AutoMigrate(
 		&User{}, &PasswordCredential{}, &WebauthnCredential{}, &OAuthIdentity{}, &AuthToken{}, &EmailOTP{}, &LoginAudit{},
 	); err != nil {
@@ -150,7 +166,6 @@ func New(db *gorm.DB) (*Store, error) {
 	if err := db.Exec(`DROP INDEX IF EXISTS uniq_authx_users_email`).Error; err != nil {
 		return nil, err
 	}
-	s := &Store{db}
 	if err := s.migrateDirectory(); err != nil {
 		return nil, err
 	}
@@ -488,10 +503,39 @@ func (s *Store) CreateToken(purpose, userID, email string, tokenHash []byte, exp
 	if !ok {
 		return authx.ErrNoUser
 	}
+	s.purgeExpired()
 	return s.db.Create(&AuthToken{
 		Purpose: purpose, UserID: n, Email: normalizeEmail(email),
 		TokenHash: tokenHash, ExpiresAt: expiresAt, CreatedAt: time.Now(),
 	}).Error
+}
+
+const (
+	purgeEvery = time.Minute    // at most this often in one process
+	purgeBatch = 500            // rows of each table a run removes
+	purgeAfter = 24 * time.Hour // how long an expired row is kept
+)
+
+// purgeExpired removes some expired tokens and email codes, as new ones are written: anyone can have
+// rows of both made (a failed passkey sign-in stores its spent challenge), and an expired one is
+// never read again. Best-effort: a failure leaves the rows for the next run.
+func (s *Store) purgeExpired() {
+	now := time.Now()
+	s.purgeMu.Lock()
+	due := now.Sub(s.purgedAt) >= purgeEvery
+	if due {
+		s.purgedAt = now
+	}
+	s.purgeMu.Unlock()
+	if !due {
+		return
+	}
+	for _, m := range []any{&AuthToken{}, &EmailOTP{}} {
+		var ids []uint
+		if s.db.Model(m).Where("expires_at < ?", now.Add(-purgeAfter)).Limit(purgeBatch).Pluck("id", &ids).Error == nil && len(ids) > 0 {
+			_ = s.db.Where("id IN ?", ids).Delete(m).Error
+		}
+	}
 }
 
 // ConsumeToken redeems a single-use token: it refuses an unknown, consumed or expired one, and
@@ -627,6 +671,7 @@ func (s *Store) OAuthIdentities(userID string) ([]string, error) {
 func (s *Store) CreateEmailOTP(purpose, email string, codeHash []byte, expiresAt time.Time, maxAttempts int) error {
 	email = normalizeEmail(email)
 	now := time.Now()
+	s.purgeExpired()
 	// Replace any prior OTP for (purpose,email) with an explicit delete-then-insert rather than an
 	// upsert, so "one live code per address, attempts reset" holds identically on every backend (a
 	// composite-key ON CONFLICT does not resolve uniformly across drivers). The unique index remains

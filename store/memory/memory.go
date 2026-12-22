@@ -10,6 +10,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -456,6 +457,15 @@ func (s *Store) LinkOAuth(userID, provider, subject, email string) error {
 func (s *Store) CreateToken(purpose, userID, email string, tokenHash []byte, expiresAt time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Expired tokens go as new ones come (anyone can make some), and a hash is stored once, as with
+	// gormstore's unique index: of two requests spending one passkey challenge, one gets an error.
+	now := time.Now()
+	s.tokens = slices.DeleteFunc(s.tokens, func(t *token) bool { return now.After(t.expiresAt) })
+	for _, t := range s.tokens {
+		if string(t.hash) == string(tokenHash) {
+			return errors.New("memory: token already exists")
+		}
+	}
 	// userID "" (or any non-user id) is the reserved "no user" sentinel — stored as key 0, not a miss.
 	s.tokens = append(s.tokens, &token{purpose: purpose, userID: parseUserID(userID), email: norm(email), hash: tokenHash, expiresAt: expiresAt})
 	return nil

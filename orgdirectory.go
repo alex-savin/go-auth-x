@@ -90,7 +90,7 @@ func (a *Authenticator) RequireOrgGroupsHTTP(groups ...string) func(http.Handler
 			// check — org groups never ride in the cookie, so both are re-read per request.
 			u, _, err := a.liveOrgMember(sc)
 			switch {
-			case errors.Is(err, ErrNotOrgMember), errors.Is(err, ErrNoOrg), errors.Is(err, ErrNoUser):
+			case errors.Is(err, ErrNotOrgMember), errors.Is(err, ErrNoOrg), errors.Is(err, ErrNoUser), errors.Is(err, ErrUserBlocked):
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden: not a member of this organization"})
 				return
 			case err != nil:

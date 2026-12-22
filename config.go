@@ -49,6 +49,10 @@ type Config struct {
 	// passkey step-up existed. Off by default: the SPA must answer 403 reauth_required on those calls
 	// with POST /auth/reauth/webauthn/begin + /finish. Users with a password or TOTP are unaffected.
 	PasskeyAccountStepUp bool
+	// DisableSecurityNotices (SECURITY_NOTICES_OFF=true) turns off the emails that tell a user their
+	// sign-in changed: a password set, changed or reset, a passkey or linked provider added or
+	// removed, two-factor turned on or off. Set it when the app sends its own.
+	DisableSecurityNotices bool
 	// TrustedOrigins is an optional allow-list of exact origins (scheme://host[:port]) accepted on
 	// state-changing requests as defense-in-depth ON TOP OF the double-submit CSRF token. AppURL's
 	// origin is always allowed. Empty (and an absent Origin/Referer) fails open — the token remains
@@ -149,6 +153,7 @@ func ConfigFromEnv() Config {
 		HostCookies:            os.Getenv("COOKIE_HOST_PREFIX") == "true",
 		DisableGetLogout:       os.Getenv("LOGOUT_POST_ONLY") == "true",
 		PasskeyAccountStepUp:   os.Getenv("PASSKEY_ACCOUNT_STEPUP") == "true",
+		DisableSecurityNotices: os.Getenv("SECURITY_NOTICES_OFF") == "true",
 		TrustedOrigins:         splitCSV(os.Getenv("TRUSTED_ORIGINS")),
 		AppURL:                 strings.TrimRight(os.Getenv("APP_URL"), "/"),
 		OwnerEmail:             strings.ToLower(strings.TrimSpace(os.Getenv("OWNER_EMAIL"))),

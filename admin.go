@@ -95,6 +95,9 @@ func (a *Authenticator) sessionGroups(r *http.Request) []string {
 	if err != nil {
 		return nil
 	}
+	if blocked, _ := u.loginBlocked(); blocked { // without a SessionStore a ban doesn't end the cookie
+		return nil
+	}
 	gs, err := a.dir.UserGroups(u.ID)
 	if err != nil {
 		return nil
@@ -265,9 +268,16 @@ func (s *statusWriter) WriteHeader(code int) {
 // is what authorizes it, and reports whether it did. An admin key runs the admin API, but the owner
 // is who can take a key away: a key that could ban, delete or re-password the owner, or sign in as
 // them, would be the owner — and a leaked one could lock the owner out. The owner's own session
-// still may.
+// still may. The address is what is shielded, verified or not: a key that could delete an owner's
+// account before it is verified could put its own in its place.
 func (a *Authenticator) ownerShielded(c *reqCtx, target *AuthUser) bool {
-	if target == nil || !target.EmailVerified || !a.isOwnerEmail(target.Email) {
+	return target != nil && a.ownerEmailShielded(c, target.Email)
+}
+
+// ownerEmailShielded is ownerShielded for an address, whether or not an account has it yet: whoever
+// creates the account at OWNER_EMAIL, with a password of their choosing, is the owner.
+func (a *Authenticator) ownerEmailShielded(c *reqCtx, email string) bool {
+	if !a.isOwnerEmail(email) {
 		return false
 	}
 	if !strings.HasPrefix(a.adminActor(c), "apikey:") {
@@ -512,11 +522,13 @@ func (a *Authenticator) adminSetDisabled(c *reqCtx) {
 	}
 	// Parity with ban: when disabling and a SessionStore is wired, cut the user's live sessions so the
 	// disable takes effect immediately instead of lingering until the cookie expires.
-	if *body.Disabled && a.sessions != nil {
-		_ = a.sessions.RevokeAllForUser(u.Sub)
-	}
 	if *body.Disabled {
+		err := a.revokeSessions(u.Sub)
 		a.accessEnded(u, id, AccessEndDisabled)
+		if err != nil {
+			a.adminFail(c, http.StatusInternalServerError, "the user is disabled, but their sessions could not be ended — try again", err)
+			return
+		}
 	}
 	c.JSON(http.StatusOK, H{"ok": true, "disabled": *body.Disabled})
 }
@@ -572,6 +584,13 @@ func (a *Authenticator) adminCreateKey(c *reqCtx) {
 			for _, sc := range body.Scopes {
 				if !KeyHasScope(minter, sc) {
 					c.JSON(http.StatusForbidden, H{"error": "an API key can't grant a scope it doesn't have: " + sc})
+					return
+				}
+			}
+			// Its groups too, unless it is a root key: a group gate would take the new key for a member.
+			for _, g := range body.Groups {
+				if !slices.Contains(minter.Scopes, "*") && !slices.Contains(minter.Groups, g) {
+					c.JSON(http.StatusForbidden, H{"error": "an API key can't grant a group it isn't in: " + g})
 					return
 				}
 			}

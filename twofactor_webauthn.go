@@ -72,6 +72,12 @@ func (a *Authenticator) TwoFactorWebauthnFinish(c *reqCtx) {
 		c.JSON(http.StatusForbidden, H{"error": msg})
 		return
 	}
+	// Bounded like the codes, on a budget of its own per account: failed passkeys don't use up codes.
+	if (a.ipLimiter != nil && !a.ipLimiter.Allow("2fa:"+c.rateIP())) ||
+		(a.acctLimiter != nil && !a.acctLimiter.Allow("2fa-passkey:"+u.Sub)) {
+		c.tooMany("too many attempts — wait and try again")
+		return
+	}
 	sd, err := a.getWauthnFlow(c)
 	if err != nil || !a.spendChallenge(sd) {
 		c.JSON(http.StatusBadRequest, H{"error": "verification expired — try again"})

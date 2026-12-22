@@ -146,8 +146,8 @@ func (a *Authenticator) claimMailbox(c *reqCtx, u *AuthUser, keepBoundPassword b
 // kept — the password (a signup's, by anyone), and, though an unverified account shouldn't have any,
 // its passkeys, linked sign-ins, second factor and sessions.
 func (a *Authenticator) takeOver(u *AuthUser) error {
-	if a.sessions != nil {
-		_ = a.sessions.RevokeAllForUser(u.Sub)
+	if err := a.revokeSessions(u.Sub); err != nil {
+		return err
 	}
 	if pks, err := a.creds.Passkeys(u.ID); err == nil {
 		for _, pk := range pks {
@@ -168,15 +168,21 @@ func (a *Authenticator) takeOver(u *AuthUser) error {
 			return err
 		}
 	}
+	return a.verifyDroppingPassword(u.ID)
+}
+
+// verifyDroppingPassword marks an account's address verified and drops the password it had, in one
+// step against a signup still in flight (see setSignupPassword).
+func (a *Authenticator) verifyDroppingPassword(userID string) error {
 	if ss, ok := a.creds.(SignupStore); ok {
-		return ss.VerifyEmailKeepingPassword(u.ID, "")
+		return ss.VerifyEmailKeepingPassword(userID, "")
 	}
 	a.signupMu.Lock()
 	defer a.signupMu.Unlock()
-	if err := a.creds.SetPasswordHash(u.ID, "", ""); err != nil {
+	if err := a.creds.SetPasswordHash(userID, "", ""); err != nil {
 		return err
 	}
-	return a.creds.SetEmailVerified(u.ID, true)
+	return a.creds.SetEmailVerified(userID, true)
 }
 
 // setSignupPassword sets a signup's password on an account that is still unverified, and reports

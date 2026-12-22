@@ -12,7 +12,7 @@ import (
 var _ authx.TwoFactorStore = (*Store)(nil)
 
 // TOTPCredential holds a user's TOTP secret + state (one row per user). The secret is stored as the
-// base32 string; wrap the DB or column with encryption-at-rest if your threat model requires it.
+// base32 string, or sealed when the store was given a key (WithTOTPKey).
 type TOTPCredential struct {
 	UserID   uint `gorm:"primaryKey"` // one row per user
 	Secret   string
@@ -33,7 +33,10 @@ type RecoveryCode struct {
 func (RecoveryCode) TableName() string { return "authx_recovery_codes" }
 
 func (s *Store) migrateTwoFactor() error {
-	return s.db.AutoMigrate(&TOTPCredential{}, &RecoveryCode{})
+	if err := s.db.AutoMigrate(&TOTPCredential{}, &RecoveryCode{}); err != nil {
+		return err
+	}
+	return s.sealTOTPSecrets()
 }
 
 func (s *Store) TOTP(userID string) (*authx.TOTPInfo, error) {
@@ -48,13 +51,21 @@ func (s *Store) TOTP(userID string) (*authx.TOTPInfo, error) {
 		}
 		return nil, err
 	}
-	return &authx.TOTPInfo{Secret: t.Secret, Enabled: t.Enabled, LastStep: t.LastStep}, nil
+	secret, err := s.totp.open(n, t.Secret)
+	if err != nil {
+		return nil, err
+	}
+	return &authx.TOTPInfo{Secret: secret, Enabled: t.Enabled, LastStep: t.LastStep}, nil
 }
 
 func (s *Store) SetTOTPSecret(userID, secret string) error {
 	n, ok := parseID(userID)
 	if !ok {
 		return authx.ErrNoUser
+	}
+	secret, err := s.totp.seal(n, secret)
+	if err != nil {
+		return err
 	}
 	// Upsert; a (re)enroll resets enabled + lastStep.
 	return s.db.Clauses(clause.OnConflict{

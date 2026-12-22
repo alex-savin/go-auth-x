@@ -43,10 +43,11 @@ func (h *harness) noCode(who string, res *http.Response) {
 // The callback issues an approved request's code only in the browser of the user who signed in for
 // it, and once. Whoever starts a request knows its id: they could start one with their own PKCE
 // verifier, have a signed-in user open its link and approve a genuine client, and collect the code
-// from the callback themselves.
+// from the callback themselves. (With AllowOtherBrowser: by default the user's browser couldn't have
+// gone on with a request started elsewhere at all, see security_browser_test.go.)
 func TestCallbackIssuesTheCodeOnlyToTheRequestsUser(t *testing.T) {
 	t.Run("with a consent screen", func(t *testing.T) {
-		h := setup(t)
+		h := setup(t, func(c *oidcprovider.Config) { c.AllowOtherBrowser = true })
 		cid := h.publicClient()
 		stranger := browser() // no session
 		loginURL, id := h.startAs(stranger, cid)
@@ -75,7 +76,7 @@ func TestCallbackIssuesTheCodeOnlyToTheRequestsUser(t *testing.T) {
 		}
 	})
 	t.Run("without a consent screen", func(t *testing.T) {
-		h := setup(t, func(c *oidcprovider.Config) { c.ConsentURL, c.Registration = nil, false })
+		h := setup(t, func(c *oidcprovider.Config) { c.ConsentURL, c.Registration, c.AllowOtherBrowser = nil, false, true })
 		if _, err := h.p.RegisterClient(authx.OAuthClient{ID: "first-party", RedirectURIs: []string{redirect}, AuthMethod: "none"}); err != nil {
 			t.Fatal(err)
 		}

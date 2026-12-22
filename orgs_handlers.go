@@ -22,6 +22,11 @@ func (a *Authenticator) orgActor(c *reqCtx) (*SessionClaims, *AuthUser, bool) {
 		c.JSON(http.StatusUnauthorized, H{"error": "unauthenticated"})
 		return nil, nil, false
 	}
+	// Without a SessionStore a ban or disable doesn't end the cookie: it must still not act.
+	if blocked, msg := u.loginBlocked(); blocked {
+		c.JSON(http.StatusUnauthorized, H{"error": msg})
+		return nil, nil, false
+	}
 	return sc, u, true
 }
 
@@ -505,6 +510,10 @@ func (a *Authenticator) OrgInviteAccept(c *reqCtx) {
 	u, err := a.creds.UserBySub(sc.Subject)
 	if err != nil {
 		fail("account not found")
+		return
+	}
+	if blocked, msg := u.loginBlocked(); blocked {
+		fail(msg)
 		return
 	}
 	// PEEK first: consuming is what burns the single-use token, and the wrong-account case must
