@@ -68,7 +68,7 @@ func (s *Sender) Send(to, subject, htmlBody, textBody string) error {
 	_ = conn.SetDeadline(time.Now().Add(sendTimeout))
 	c, err := smtp.NewClient(conn, s.host)
 	if err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return fmt.Errorf("email: dial %s: %w", addr, err)
 	}
 	defer c.Close()

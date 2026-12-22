@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // With HostCookies every cookie carries the __Host- prefix and Secure, and a cookie under the plain
@@ -21,7 +21,7 @@ func TestHostCookies(t *testing.T) {
 	if _, err := authx.New(context.Background(), authx.Config{SessionSecret: []byte(testSecret), AppURL: "http://app.example.com", HostCookies: true}); err == nil {
 		t.Fatal("HostCookies without an https APP_URL must be refused")
 	}
-	s := memory.New()
+	s := teststore.New(t)
 	a, err := authx.New(context.Background(), authx.Config{SessionSecret: []byte(testSecret), AppURL: "https://app.example.com", HostCookies: true})
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestLogoutByPost(t *testing.T) {
 		t.Fatalf("POST /auth/logout = %d, signed in: %v", w.Code, c.authenticated())
 	}
 
-	store := memory.New()
+	store := teststore.New(t)
 	strict, err := authx.New(context.Background(), authx.Config{SessionSecret: []byte(testSecret), AppURL: "https://app.example.com", DisableGetLogout: true})
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestOwnerPasswordLoginHasAThreshold(t *testing.T) {
 	}
 
 	// Without a mailer there is no other way in: the owner is not locked out.
-	store := memory.New()
+	store := teststore.New(t)
 	bare, err := authx.New(context.Background(), authx.Config{SessionSecret: []byte(testSecret), AppURL: "https://app.example.com", OwnerEmail: "owner@example.com"})
 	if err != nil {
 		t.Fatal(err)

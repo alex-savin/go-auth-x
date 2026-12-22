@@ -91,6 +91,7 @@ func (a *Authenticator) AccountSetPassword(c *reqCtx) {
 		c.JSON(http.StatusBadRequest, H{"error": msg})
 		return
 	}
+	sc := a.sessionOf(c) // read before the change: without a SessionStore, the change ends it
 	hash, herr := hashPassword(body.New)
 	if herr != nil || a.creds.SetPasswordHash(au.ID, hash, "bcrypt") != nil {
 		c.JSON(http.StatusInternalServerError, H{"error": "could not update password"})
@@ -99,9 +100,18 @@ func (a *Authenticator) AccountSetPassword(c *reqCtx) {
 	// The other sessions end (a changed password is often a response to a stolen one), and so do the
 	// grants given to OAuth clients; this session stays.
 	eerr := a.endGrants(au.Sub)
-	if sc := a.sessionOf(c); sc != nil {
+	if sc != nil {
 		_, rerr := a.revokeOtherSessions(au.Sub, sc.SID)
 		eerr = errors.Join(eerr, rerr)
+		if sc.AccountMark != "" { // the new password's mark, or this session would end too
+			merr := a.markSession(sc, au.ID)
+			if merr == nil {
+				merr = a.remint(c, sc)
+			}
+			if merr != nil { // the password is changed: the user signs in again
+				a.log().Error("authx: could not keep the session of a user who changed their password", "error", merr)
+			}
+		}
 	}
 	a.cancelPendingEmailChange(au.ID)
 	a.accessEnded(au, "", AccessEndPasswordChanged)

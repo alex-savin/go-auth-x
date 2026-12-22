@@ -269,10 +269,12 @@ func (a *Authenticator) adminImpersonate(c *reqCtx) {
 		orgID, orgRole = a.defaultOrgClaims(id)
 	}
 	sid := a.newSessionID()
-	sess, serr := mintSessionWith(a.cfg.SessionSecret, SessionClaims{
+	claims := SessionClaims{
 		Email: target.Email, Name: target.Name, Groups: groups, SID: sid, ImpersonatedBy: adminSub, Org: orgID, OrgRole: orgRole,
-	}, target.Sub, time.Now(), impersonationTTL)
-	if serr != nil {
+	}
+	merr := a.markSession(&claims, id)
+	sess, serr := mintSessionWith(a.cfg.SessionSecret, claims, target.Sub, time.Now(), impersonationTTL)
+	if merr != nil || serr != nil {
 		c.JSON(http.StatusInternalServerError, H{"error": "could not impersonate"})
 		return
 	}

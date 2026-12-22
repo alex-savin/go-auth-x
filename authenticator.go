@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -96,6 +97,10 @@ type Authenticator struct {
 	// sessions optionally records sessions so they can be revoked server-side (sign-out-everywhere,
 	// list/revoke devices, ban-revokes-all); nil = the stateless signed-cookie default.
 	sessions SessionStore
+	// sessionErrLogged is when a failed session check was last logged (Unix seconds).
+	sessionErrLogged atomic.Int64
+	// statelessWarned is the one start-up warning about running without a SessionStore.
+	statelessWarned sync.Once
 	// credMu serializes last-sign-in-method removals (passkey/OAuth unlink) so two concurrent removals
 	// can't both pass the "don't strip the last method" check and race to zero credentials. Process-local
 	// — sufficient for the typical single-process BFF; a multi-replica deployment needing cross-node

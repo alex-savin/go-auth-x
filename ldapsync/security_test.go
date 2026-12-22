@@ -6,13 +6,13 @@ import (
 
 	"github.com/go-ldap/ldap/v3"
 
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // Regression test for the 2026-11 security audit (H2): an LDAP entry whose mail belongs to an account
 // it didn't create is skipped — not rebound, not deleted — unless the operator opts in.
 func TestSyncLeavesOtherAccountsAlone(t *testing.T) {
-	store := memory.New()
+	store := teststore.New(t)
 	owner, _ := store.CreateLocalUser("owner@example.com", "Owner")
 	_ = store.SetEmailVerified(owner.ID, true)
 	pending, _ := store.CreateLocalUser("newhire@example.com", "New Hire") // unverified signup
@@ -50,7 +50,7 @@ func group(cn string, members ...string) *ldap.Entry {
 // group gone from LDAP, a synced user loses what the group gates. Members that aren't LDAP users stay,
 // and an empty search strips nothing.
 func TestSyncRemovesMembershipsLDAPNoLongerLists(t *testing.T) {
-	store := memory.New()
+	store := teststore.New(t)
 	local, _ := store.CreateLocalUser("operator@x.com", "Operator")
 	f := &fakeLDAP{users: []*ldap.Entry{person("alice", "alice@x.com"), person("bob", "bob@x.com")},
 		groups: []*ldap.Entry{group("admins", "uid=alice,ou=people,dc=x", "uid=bob,ou=people,dc=x"), group("staff", "uid=bob,ou=people,dc=x")}}
@@ -104,7 +104,7 @@ func TestSyncRemovesMembershipsLDAPNoLongerLists(t *testing.T) {
 // whichever entry came last — so an entry that can set its own uid attribute to an administrator's
 // would move that account onto a mailbox of its choosing.
 func TestSyncSkipsAUIDSharedByEntries(t *testing.T) {
-	store := memory.New()
+	store := teststore.New(t)
 	f := &fakeLDAP{users: []*ldap.Entry{person("admin", "admin@x.com"), person("carol", "carol@x.com")}}
 	if _, err := syncer(store, f, true).Sync(); err != nil {
 		t.Fatal(err)
@@ -128,7 +128,7 @@ func TestSyncSkipsAUIDSharedByEntries(t *testing.T) {
 // make; without it (the default) it adopts the group, as before.
 func TestSyncOwnGroupsOnly(t *testing.T) {
 	for _, own := range []bool{true, false} {
-		store := memory.New()
+		store := teststore.New(t)
 		_, _ = store.CreateGroup("admins", "created in-app by the operator")
 		f := &fakeLDAP{users: []*ldap.Entry{person("mallory", "mallory@x.com")},
 			groups: []*ldap.Entry{group("admins", "uid=mallory,ou=people,dc=x"), group("staff", "uid=mallory,ou=people,dc=x")}}
@@ -152,7 +152,7 @@ func TestSyncOwnGroupsOnly(t *testing.T) {
 // MaxDeprovision stops a run that would disable more users than a real run plausibly does: a search
 // that came back partial would otherwise disable everyone it missed.
 func TestSyncMaxDeprovision(t *testing.T) {
-	store := memory.New()
+	store := teststore.New(t)
 	f := &fakeLDAP{users: []*ldap.Entry{person("a", "a@x.com"), person("b", "b@x.com"), person("c", "c@x.com"), person("d", "d@x.com")}}
 	if _, err := syncer(store, f, true).Sync(); err != nil {
 		t.Fatal(err)

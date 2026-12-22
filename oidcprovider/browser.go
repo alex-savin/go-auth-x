@@ -32,7 +32,8 @@ func (p *Provider) browser(w http.ResponseWriter, r *http.Request) string {
 		return v
 	}
 	v := randomID(24)
-	http.SetCookie(w, &http.Cookie{Name: p.browserCookie(), Value: v, Path: "/", HttpOnly: true,
+	http.SetCookie(w, &http.Cookie{Name: p.browserCookie(), Value: v, // #nosec G124 -- Secure unless Config.Insecure (development)
+		Path: "/", HttpOnly: true,
 		Secure: !p.cfg.Insecure, SameSite: http.SameSiteLaxMode})
 	return v
 }

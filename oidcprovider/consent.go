@@ -154,7 +154,7 @@ func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "server error", http.StatusInternalServerError)
 			return
 		}
-		http.Redirect(w, r, to, http.StatusFound)
+		http.Redirect(w, r, to, http.StatusFound) // #nosec G710 -- the client's registered redirect, checked at /authorize
 		return
 	}
 	if slices.Contains(req.Prompt, oidc.PromptNone) {
@@ -352,7 +352,7 @@ func (p *Provider) redirectError(w http.ResponseWriter, r *http.Request, req *au
 		http.Error(w, code, http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, to, http.StatusFound)
+	http.Redirect(w, r, to, http.StatusFound) // #nosec G710 -- the client's registered redirect, checked at /authorize
 }
 
 // consentJSON is the consent decision as JSON endpoints, for an app that renders its consent

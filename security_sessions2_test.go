@@ -11,11 +11,11 @@ import (
 	"time"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // globalKey stores a global API key with these scopes and returns its raw value.
-func globalKey(t *testing.T, s *memory.Store, name string, scopes ...string) string {
+func globalKey(t *testing.T, s *teststore.Store, name string, scopes ...string) string {
 	t.Helper()
 	raw := "axk_" + name + "_0123456789"
 	h := sha256.Sum256([]byte(raw))

@@ -472,3 +472,29 @@ func (s *Store) DeleteExpiredOAuth(now, requestsBefore, clientsBefore time.Time)
 	}
 	return nil
 }
+
+// CountUnusedOAuthClients counts the dynamic clients never issued a token (authx.OAuthUnusedClients).
+func (s *Store) CountUnusedOAuthClients() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, c := range s.oauthClients {
+		if c.Dynamic && c.LastUsedAt.IsZero() {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// DeleteUnusedOAuthClients removes the dynamic clients never issued a token and registered before a
+// time (authx.OAuthUnusedClients).
+func (s *Store) DeleteUnusedOAuthClients(before time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, c := range s.oauthClients {
+		if c.Dynamic && c.LastUsedAt.IsZero() && c.CreatedAt.Before(before) {
+			s.deleteClientLocked(id)
+		}
+	}
+	return nil
+}

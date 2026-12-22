@@ -14,19 +14,19 @@ import (
 	"testing"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // newOrgAuth is newTestAuth plus the org store — kept separate so the org layer stays off in every
 // other test file (proving nil OrgStore = zero behavior change).
-func newOrgAuth(t *testing.T) (*authx.Authenticator, *memory.Store, *capMailer) {
+func newOrgAuth(t *testing.T) (*authx.Authenticator, *teststore.Store, *capMailer) {
 	t.Helper()
 	a, s, m := newTestAuth(t)
 	a.SetOrgStore(s)
 	return a, s, m
 }
 
-func seedOrg(t *testing.T, s *memory.Store, slug string, members map[string]string) *authx.Org {
+func seedOrg(t *testing.T, s *teststore.Store, slug string, members map[string]string) *authx.Org {
 	t.Helper()
 	o, err := s.CreateOrg(slug, strings.ToUpper(slug))
 	if err != nil {
@@ -43,7 +43,7 @@ func seedOrg(t *testing.T, s *memory.Store, slug string, members map[string]stri
 // --- store conformance (memory; gormstore has the same suite over sqlite) ---
 
 func TestOrgStore_Memory_Conformance(t *testing.T) {
-	s := memory.New()
+	s := teststore.New(t)
 	var store authx.OrgStore = s
 
 	o, err := store.CreateOrg("acme", "Acme")

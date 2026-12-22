@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // testServer builds a SCIM server over an in-memory directory with a fixed bearer token.
 func testServer(t *testing.T) func(method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	dir := memory.New()
+	dir := teststore.New(t)
 	srv := NewServer(dir, func(tok string) bool { return tok == "secret" })
 	h := http.StripPrefix("/scim/v2", srv.Handler())
 	return func(method, path, body string) *httptest.ResponseRecorder {

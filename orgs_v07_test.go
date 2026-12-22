@@ -13,12 +13,12 @@ import (
 	"time"
 
 	authx "github.com/alex-savin/go-auth-x"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 	"github.com/alex-savin/go-auth-x/scim"
-	"github.com/alex-savin/go-auth-x/store/memory"
 )
 
 // orgScimKey mints an org-bound "scim" key directly in the store and returns the raw secret.
-func orgScimKey(t *testing.T, s *memory.Store, orgID, name string) string {
+func orgScimKey(t *testing.T, s *teststore.Store, orgID, name string) string {
 	t.Helper()
 	raw := "axk_" + name
 	h := sha256.Sum256([]byte(raw))
@@ -351,7 +351,7 @@ func TestOrgBoundKey_RefusedByGlobalGate(t *testing.T) {
 }
 
 // generateGlobalKey mints a global API key in the store and returns its raw secret.
-func generateGlobalKey(t *testing.T, s *memory.Store, name string, groups []string) (raw, prefix string, hash []byte) {
+func generateGlobalKey(t *testing.T, s *teststore.Store, name string, groups []string) (raw, prefix string, hash []byte) {
 	t.Helper()
 	raw = "axk_" + name
 	h := sha256.Sum256([]byte(raw))
@@ -606,7 +606,7 @@ func TestAdminOrgGroupVerbs(t *testing.T) {
 // --- store conformance: invites + v0.7 cascades (memory; gormstore mirrors in its own package) ---
 
 func TestOrgStore_Memory_V07Conformance(t *testing.T) {
-	s := memory.New()
+	s := teststore.New(t)
 	var store authx.OrgStore = s
 	u, _ := s.CreateLocalUser("m@x.com", "M")
 	o, _ := store.CreateOrg("acme", "Acme")

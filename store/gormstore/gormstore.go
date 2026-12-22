@@ -772,6 +772,24 @@ func (s *Store) RecentFailures(email string, since time.Time) (int, error) {
 	return int(n), err
 }
 
+// RecentMethodFailures counts failed attempts of one method since a time: a user's, or with no userID
+// an email address's (authx.FailureCounter).
+func (s *Store) RecentMethodFailures(userID, email, method string, since time.Time) (int, error) {
+	q := s.db.Model(&LoginAudit{}).Where("method = ? AND success = ? AND created_at >= ?", method, false, since)
+	if userID != "" {
+		pk, ok := userPK(userID)
+		if !ok {
+			return 0, nil
+		}
+		q = q.Where("user_id = ?", pk)
+	} else {
+		q = q.Where("email = ?", normalizeEmail(email))
+	}
+	var n int64
+	err := q.Count(&n).Error
+	return int(n), err
+}
+
 // --- reference Authorizer (the safe verified-email linking rule) ---
 
 // Authorizer returns an authx.Authorizer that upserts the identity on each login with the

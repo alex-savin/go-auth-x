@@ -25,6 +25,7 @@ const sessionCtxKey ctxKey = 0
 //
 //	mux.Handle("/auth/", authn.Handler())   // net/http, chi, echo, ...
 func (a *Authenticator) Handler() http.Handler {
+	a.warnStateless()
 	mux := http.NewServeMux()
 	a.routes(mux)
 	return a.CSRFHTTP(a.impersonationGuard(mux))

@@ -83,6 +83,12 @@ func (p *Provider) register(w http.ResponseWriter, r *http.Request) {
 	m.Scope = ""
 
 	now := time.Now().UTC()
+	if room, err := p.roomForClient(now); err != nil || !room {
+		p.cfg.Logger.Error("oidcprovider: refusing client registrations: too many unused clients, or they could not be counted",
+			"max", p.cfg.MaxUnusedClients, "err", err)
+		writeErr(w, http.StatusServiceUnavailable, "temporarily_unavailable", "no more clients can be registered right now; try again later")
+		return
+	}
 	c := &authx.OAuthClient{
 		ID: "dyn_" + randomID(16), Name: m.ClientName, URI: m.ClientURI, LogoURI: m.LogoURI,
 		RedirectURIs: m.RedirectURIs, GrantTypes: m.GrantTypes, AuthMethod: m.TokenEndpointAuthMethod, Dynamic: true, CreatedAt: now,
@@ -115,6 +121,28 @@ func (p *Provider) register(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusCreated, out)
+}
+
+// unusedClientGrace is how long a new client is safe from being removed to make room: enough to go
+// from registering to its first token.
+const unusedClientGrace = time.Hour
+
+// roomForClient reports whether one more dynamic client may be registered, removing old unused ones
+// when there are too many (Config.MaxUnusedClients).
+func (p *Provider) roomForClient(now time.Time) (bool, error) {
+	s, ok := p.cfg.Store.(authx.OAuthUnusedClients)
+	if !ok || p.cfg.MaxUnusedClients < 0 {
+		return true, nil
+	}
+	n, err := s.CountUnusedOAuthClients()
+	if err != nil || n < p.cfg.MaxUnusedClients {
+		return err == nil, err
+	}
+	if err := s.DeleteUnusedOAuthClients(now.Add(-unusedClientGrace)); err != nil {
+		return false, err
+	}
+	n, err = s.CountUnusedOAuthClients()
+	return err == nil && n < p.cfg.MaxUnusedClients, err
 }
 
 // RegisterClient adds a client the app knows (not dynamic). A confidential client gets a secret,

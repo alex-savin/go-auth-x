@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 func TestSCIMUserLifecycle(t *testing.T) {
-	dir := memory.New()
+	dir := teststore.New(t)
 	srv := NewServer(dir, func(tok string) bool { return tok == "secret" })
 	h := http.StripPrefix("/scim/v2", srv.Handler()) // mount as a consumer would
 
@@ -76,7 +76,7 @@ func TestSCIMUserLifecycle(t *testing.T) {
 }
 
 func TestSCIMFiltersAndBulk(t *testing.T) {
-	dir := memory.New()
+	dir := teststore.New(t)
 	srv := NewServer(dir, func(tok string) bool { return tok == "secret" })
 	h := http.StripPrefix("/scim/v2", srv.Handler())
 	do := func(method, path, body string) *httptest.ResponseRecorder {
@@ -145,7 +145,7 @@ func TestSCIMFiltersAndBulk(t *testing.T) {
 }
 
 func TestSCIMComposedFiltersAndSort(t *testing.T) {
-	dir := memory.New()
+	dir := teststore.New(t)
 	srv := NewServer(dir, func(tok string) bool { return tok == "secret" })
 	h := http.StripPrefix("/scim/v2", srv.Handler())
 	do := func(method, path, body string) *httptest.ResponseRecorder {
@@ -215,7 +215,7 @@ func TestSCIMComposedFiltersAndSort(t *testing.T) {
 }
 
 func TestSCIMFilterOperatorsAndValuePath(t *testing.T) {
-	dir := memory.New()
+	dir := teststore.New(t)
 	srv := NewServer(dir, func(tok string) bool { return tok == "secret" })
 	h := http.StripPrefix("/scim/v2", srv.Handler())
 	do := func(method, path, body string) *httptest.ResponseRecorder {
@@ -273,7 +273,7 @@ func TestSCIMFilterOperatorsAndValuePath(t *testing.T) {
 }
 
 func TestSCIMProtocolConformance(t *testing.T) {
-	dir := memory.New()
+	dir := teststore.New(t)
 	srv := NewServer(dir, func(tok string) bool { return tok == "secret" })
 	srv.SetBaseURL("https://app.example.com/scim/v2")
 	h := http.StripPrefix("/scim/v2", srv.Handler())
@@ -313,7 +313,7 @@ func TestSCIMProtocolConformance(t *testing.T) {
 }
 
 func TestSCIMETags(t *testing.T) {
-	dir := memory.New()
+	dir := teststore.New(t)
 	srv := NewServer(dir, func(tok string) bool { return tok == "secret" })
 	h := http.StripPrefix("/scim/v2", srv.Handler())
 	do := func(method, path, body string, hdr map[string]string) *httptest.ResponseRecorder {

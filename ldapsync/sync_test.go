@@ -9,7 +9,7 @@ import (
 	"github.com/go-ldap/ldap/v3"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // fakeLDAP serves fixed users and groups, by base DN.
@@ -51,7 +51,7 @@ func syncer(dir authx.DirectoryStore, f *fakeLDAP, deprovision bool) *Syncer {
 	return s
 }
 
-func memberIDs(t *testing.T, s *memory.Store, group string) []string {
+func memberIDs(t *testing.T, s *teststore.Store, group string) []string {
 	t.Helper()
 	g, err := s.GroupByName(group)
 	if err != nil {
@@ -67,7 +67,7 @@ func memberIDs(t *testing.T, s *memory.Store, group string) []string {
 }
 
 func TestSync_UsersGroupsAndMembership(t *testing.T) {
-	store := memory.New()
+	store := teststore.New(t)
 	f := &fakeLDAP{
 		users: []*ldap.Entry{person("alice", "alice@x.com"), person("bob", "bob@x.com"), person("", "nouid@x.com"), person("nomail", "")},
 		groups: []*ldap.Entry{
@@ -101,7 +101,7 @@ func TestSync_UsersGroupsAndMembership(t *testing.T) {
 }
 
 func TestSync_DeprovisionMissing(t *testing.T) {
-	store := memory.New()
+	store := teststore.New(t)
 	_, _ = store.UpsertExternalUser("ldap:carol", "carol@x.com", "Carol", true) // synced before, gone from LDAP
 	local, _ := store.CreateLocalUser("dave@x.com", "Dave")                     // not from LDAP
 	f := &fakeLDAP{users: []*ldap.Entry{person("alice", "alice@x.com")}}
@@ -126,7 +126,7 @@ func TestSync_DeprovisionMissing(t *testing.T) {
 
 // An empty user search (a wrong base DN, a replication blip) must never disable everyone.
 func TestSync_DeprovisionSafetyGuard(t *testing.T) {
-	store := memory.New()
+	store := teststore.New(t)
 	_, _ = store.UpsertExternalUser("ldap:carol", "carol@x.com", "Carol", true)
 	res, err := syncer(store, &fakeLDAP{}, true).Sync()
 	if err != nil {
@@ -142,7 +142,7 @@ func TestSync_DeprovisionSafetyGuard(t *testing.T) {
 
 // failUpsert fails UpsertExternalUser for one subject.
 type failUpsert struct {
-	*memory.Store
+	*teststore.Store
 	sub string
 }
 
@@ -155,7 +155,7 @@ func (f failUpsert) UpsertExternalUser(sub, email, name string, verified bool) (
 
 // A user present in LDAP whose upsert fails this run is still present: never deprovisioned.
 func TestSync_FailedUpsertIsNotDeprovisioned(t *testing.T) {
-	store := memory.New()
+	store := teststore.New(t)
 	_, _ = store.UpsertExternalUser("ldap:alice", "alice@x.com", "Alice", true)
 	f := &fakeLDAP{users: []*ldap.Entry{person("alice", "alice@x.com"), person("bob", "bob@x.com")}}
 	res, err := syncer(failUpsert{store, "ldap:alice"}, f, true).Sync()
@@ -171,10 +171,10 @@ func TestSync_FailedUpsertIsNotDeprovisioned(t *testing.T) {
 }
 
 func TestSync_Errors(t *testing.T) {
-	if _, err := syncer(memory.New(), &fakeLDAP{userErr: errors.New("size limit")}, false).Sync(); err == nil || !strings.Contains(err.Error(), "user search") {
+	if _, err := syncer(teststore.New(t), &fakeLDAP{userErr: errors.New("size limit")}, false).Sync(); err == nil || !strings.Contains(err.Error(), "user search") {
 		t.Fatalf("a failed user search must fail the sync, got %v", err)
 	}
-	s := syncer(memory.New(), nil, false)
+	s := syncer(teststore.New(t), nil, false)
 	s.connect = func() (searcher, error) { return nil, errors.New("connection refused") }
 	if _, err := s.Sync(); err == nil {
 		t.Fatal("a failed connection must fail the sync")

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	authx "github.com/alex-savin/go-auth-x"
-	"github.com/alex-savin/go-auth-x/store/memory"
+	"github.com/alex-savin/go-auth-x/internal/teststore"
 )
 
 // keyClient is a client that authenticates with an API key and holds no cookies.
@@ -195,7 +195,7 @@ func TestGlobalGroupVerbsRefuseUnknownUsersAndOrgGroups(t *testing.T) {
 
 // auditSpy is a memory store that keeps what RecordAudit is told.
 type auditSpy struct {
-	*memory.Store
+	*teststore.Store
 	mu   sync.Mutex
 	rows []auditRow
 }
@@ -211,7 +211,7 @@ func (a *auditSpy) RecordAudit(userID, email, ip, method, action string, success
 
 // Every state-changing admin call leaves an audit row naming who made it.
 func TestAdminVerbsAreAudited(t *testing.T) {
-	spy := &auditSpy{Store: memory.New()}
+	spy := &auditSpy{Store: teststore.New(t)}
 	a, err := authx.New(context.Background(), authx.Config{
 		SessionSecret: []byte(testSecret), AppURL: "https://app.example.com", OwnerEmail: "owner@example.com",
 	})
